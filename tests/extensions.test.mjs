@@ -44,15 +44,21 @@ test('Codex footer uses current windows and forgets them on model change', () =>
   events.session_start({}, ctx);
   const render = () => view.render(200).join(' ');
   assert.match(render(), /Quota unavailable/);
+  assert.doesNotMatch(render(), /OAuth|Plus/);
   const reset_at = Math.floor(Date.now() / 1000) + 3600;
   const data = { type: 'codex.rate_limits', plan_type: 'plus', rate_limits: {
     primary: { window_minutes: 300, used_percent: 8, reset_at }, secondary: { window_minutes: 10080, used_percent: 22, reset_at },
   } };
   events.provider_stream_event({ provider: 'openai-codex', data });
-  assert.match(render(), /Auto.*Plus.*5h: 8% used.*Weekly: 22% used/);
+  assert.match(render(), /Auto.*Plus.*5h: 8% used \d\d:\d\d.*Weekly: 22% used [A-Z][a-z]{2} \d\d:\d\d/);
+  assert.doesNotMatch(render(), /OAuth|↻/);
   events.model_select();
   assert.match(render(), /Quota unavailable/);
   events.after_provider_response({ headers: { 'x-codex-primary-window-minutes': '60', 'x-codex-primary-used-percent': '15', 'x-codex-primary-reset-at': String(reset_at) } }, ctx);
-  assert.match(render(), /1h: 15% used/);
+  assert.match(render(), /1h: 15% used [A-Z][a-z]{2} \d\d:\d\d/);
+  ctx.model.provider = 'openai';
+  events.model_select();
+  assert.match(render(), /plan usage: https:\/\/chatgpt\.com\/settings\/usage/);
+  assert.doesNotMatch(render(), /OAuth|↻|Plus/);
   view.dispose();
 });

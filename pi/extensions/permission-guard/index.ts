@@ -43,7 +43,7 @@ export default function permissionGuard(pi: ExtensionAPI) {
     },
   });
   pi.registerShortcut('shift+tab', {
-    description: 'Cycle permissions: Auto → Plan → Ask → YOLO (idle only)',
+    description: 'Cycle permissions: Auto → Plan → Ask → YOLO',
     handler: async ctx => {
       if (!ctx.hasUI) return;
       if (yolo) return toggleYolo(ctx);
@@ -56,7 +56,7 @@ export default function permissionGuard(pi: ExtensionAPI) {
       }
       // Ask wraps to saved Auto; YOLO is only a temporary overlay.
       mode = next;
-      if (mode === 'Auto' && ctx.isIdle()) return toggleYolo(ctx);
+      if (mode === 'Auto') return toggleYolo(ctx);
       show(ctx);
       if (!ctx.isIdle()) ctx.ui.notify('New permissions apply to future tool calls. Planning instructions refresh on your next prompt.', 'info');
     },

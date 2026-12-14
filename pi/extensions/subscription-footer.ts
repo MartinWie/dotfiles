@@ -9,6 +9,7 @@ export default function (pi: ExtensionAPI) {
   let quotaFields: string[] | undefined;
   const codexPage = 'https://chatgpt.com/codex/settings/usage';
   const resetTime = new Intl.DateTimeFormat('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+  const clock = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
   const windows = ['primary', 'secondary'] as const;
   type WindowData = { used_percent?: unknown; window_minutes?: unknown; limit_window_seconds?: unknown; reset_at?: unknown };
   let streamSeen = false, limitsSeen = false, plus = false;
@@ -23,7 +24,8 @@ export default function (pi: ExtensionAPI) {
       if (w?.used_percent == null || w.used_percent === '' || !Number.isFinite(used) || used < 0 || used > 100 ||
           !Number.isFinite(seconds) || seconds <= 0 || !(reset > Date.now() && reset < 8.64e15)) return [];
       const duration = seconds === 604800 ? 'Weekly' : seconds % 3600 === 0 ? `${seconds / 3600}h` : `${seconds / 60}m`;
-      return [{ used, reset, label: `${duration}: ${used}% used ↻ ${resetTime.format(reset)}` }];
+      const time = seconds === 5 * 3600 ? clock : resetTime;
+      return [{ used, reset, label: `${duration}: ${used}% used ${time.format(reset)}` }];
     });
     if (next.length) { quotas = next; redraw?.(); }
   }
@@ -109,12 +111,12 @@ export default function (pi: ExtensionAPI) {
             parts.push(theme.fg('dim', 'ctx ') + theme.fg(color, label));
           }
           if (ctx.model?.provider === 'openai-codex' && ctx.modelRegistry.isUsingOAuth(ctx.model)) {
-            parts.push(theme.fg('accent', plus ? 'Codex OAuth · Plus' : 'Codex OAuth'));
+            if (plus) parts.push(theme.fg('accent', 'Plus'));
             const live = current();
             if (!live.length) parts.push(theme.fg('dim', 'Quota unavailable'));
             for (const q of live) parts.push(theme.fg(q.used >= 90 ? 'error' : q.used >= 70 ? 'warning' : 'success', q.label));
           } else if (ctx.model?.provider === 'openai' && ctx.modelRegistry.isUsingOAuth(ctx.model)) {
-            parts.push(theme.fg('accent', 'ChatGPT OAuth') + theme.fg('dim', ` · plan usage: ${usagePage}`));
+            parts.push(theme.fg('dim', `plan usage: ${usagePage}`));
           } else {
             let cost = 0;
             for (const e of ctx.sessionManager.getBranch()) {

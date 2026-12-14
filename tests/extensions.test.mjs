@@ -55,6 +55,10 @@ test('Codex footer uses current windows and forgets them on model change', () =>
   events.model_select();
   assert.match(render(), /Quota unavailable/);
   events.after_provider_response({ headers: { 'x-codex-primary-window-minutes': '60', 'x-codex-primary-used-percent': '15', 'x-codex-primary-reset-at': String(reset_at) } }, ctx);
-  assert.match(render(), /1h: 15% used/);
+  assert.match(render(), /1h: 15% used [A-Z][a-z]{2} \d\d:\d\d/);
+  ctx.model.provider = 'openai';
+  events.model_select();
+  assert.match(render(), /plan usage: https:\/\/chatgpt\.com\/settings\/usage/);
+  assert.doesNotMatch(render(), /OAuth|↻|Plus/);
   view.dispose();
 });

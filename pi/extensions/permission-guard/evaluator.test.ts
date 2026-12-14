@@ -214,9 +214,10 @@ test('Shift+Tab updates the footer and persists per session', async () => {
 
 test('busy cycles enter temporary YOLO; resume and failed saves never enable it', async () => {
   const entries: any[] = [];
-  let status = '', idle = false, fail = false;
+  let status = '', idle = false, fail = false, prompts = 0;
   const hooks = setup(entries, entry => { if (fail) throw Error('disk full'); entries.push(entry); });
   const ctx = { hasUI: true, isIdle: () => idle, sessionManager: { getEntries: () => entries }, ui: {
+    confirm: async () => { prompts++; return true; },
     theme: { fg: (_: string, text: string) => text }, setStatus: (_: string, text: string) => { status = text; }, notify() {},
   } };
   const cycle = () => hooks['shift+tab'](ctx);
@@ -226,6 +227,9 @@ test('busy cycles enter temporary YOLO; resume and failed saves never enable it'
   const bash = (command: string) => hooks.tool_call({ toolName: 'bash', input: { command } }, { ...ctx, cwd });
   assert.equal(await bash('unknown'), undefined);
   assert.equal((await bash('rm file')).block, true);
+  assert.equal(prompts, 0);
+  assert.equal(await bash('git push'), undefined);
+  assert.equal(prompts, 1);
   await cycle();
   assert.equal(status, 'Auto');
   idle = true;

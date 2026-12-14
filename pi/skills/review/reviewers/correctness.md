@@ -1,0 +1,5 @@
+# Correctness — read only, no delegation
+
+Read `../references/evidence.md` and applicable `../references/domains.md` sections. Map each requirement to implementation and meaningful assertions. Read the full diff and surrounding changed files, not names or summaries. Check unrequested changes, flags, defaults, docs and ticket claims against the actual code. Trace concrete happy, boundary, empty, duplicate and error cases to observable results. Follow partial failure, retry and concurrent execution when relevant, even in standard reviews. Check cleanup and bounded memory. Look for an existing implementation that should be reused; cite it and a concrete benefit, not taste.
+
+For tests, identify the wrong implementation that would still pass: tautological mocks, shared expected-value helpers, skipped assertions, weak fixtures or silently changed expectations. Specify the smallest discriminating test. Compare base and head. For each candidate give trigger, expected/actual, source lines, impact, contrary evidence checked, smallest fix and proof gap. Return checked/identified requirements and unknowns even when clean. Do not issue a ship decision.

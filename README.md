@@ -1,0 +1,74 @@
+# Dotfiles
+
+Manual configuration for Pi on macOS and Linux, plus a Mac terminal setup. No installer or hosted workflows. Use a trusted checkout and review differences before copying files. Keep backups outside the checkout and **outside extension discovery directories**.
+
+## Pi (both platforms)
+
+Install Pi separately using its official instructions. This configuration was tested with Pi 1.10.0. Use Node 22.18+ or 24.6+ for the offline tests, plus Git and ripgrep. Check `pi --version` and `node --version` first.
+
+Run the following from the repository root. `cp -i` prompts before replacing existing files. If upgrading, first back up the files you intend to change and move `claude-footer.ts` and `auto-compact-400k.ts` out of the active extensions directory. Never load old and new copies together.
+
+```sh
+p="$HOME/.pi/agent"
+mkdir -p "$p/extensions/permission-guard" "$p/prompts" "$p/skills"
+cp -i pi/AGENTS.md pi/keybindings.json "$p/"
+cp -i pi/extensions/*.ts "$p/extensions/"
+cp -i pi/extensions/permission-guard/*.ts "$p/extensions/permission-guard/"
+cp -i pi/prompts/review.md "$p/prompts/"
+cp -Ri pi/skills/review "$p/skills/"
+```
+
+For a **new** settings file only: `cp -n pi/settings.template.json "$p/settings.json"`. Otherwise merge just the three template preferences manually. Never replace existing login, provider, device or session state. Run `/login openai-codex` separately on each host. Check `/model` for an included model. The fallback extension removes `OPENAI_API_KEY` from Pi's process environment, not the parent shell.
+
+Restart Pi after updates. Verify the mode, thinking level and context display. Codex subscription usage and local reset times appear when the provider supplies them; `/plan-usage` shows diagnostics. The 200,000-token compaction hook waits for an idle, settled run and only applies to larger context windows. Native compaction may run sooner.
+
+| Control | Behavior |
+| --- | --- |
+| Shift+Tab | Cycle Auto → Plan → Ask → Auto. Saved per session. |
+| Auto | Allow routine tasks, prompt on uncertain or high-risk actions, block critical ones. |
+| Plan | Only the read, list, find and grep inspection tools. |
+| Ask | Prompt for changes and project tasks. |
+| `/yolo` | From idle interactive Auto only. No prompts for elevated Bash, including unknown commands; reject Bash rated high or critical. Other tools retain Auto rules. Toggle off with `/yolo` or Shift+Tab. Not saved. |
+| Alt+T | Cycle thinking level on supported models. |
+| `/review` | Run the evidence-based review workflow. |
+
+**YOLO is not a sandbox.** The classifier is heuristic. Unrecognized commands, project package installs and shell writes can run without approval. Use Auto unless you trust the entire task and environment.
+
+Corral is optional. Its app supplies its own integration and skill. The custom watcher is inactive outside Corral. Independent review needs Corral; otherwise report the missing independence as described in the review skill.
+
+### Checks and updates
+
+```sh
+node --test pi/extensions/permission-guard/evaluator.test.ts tests/extensions.test.mjs
+node scripts/check-parity.mjs
+```
+
+The tests use synthetic events, not a provider account. Run the read-only parity check on each host from a clean Git checkout. It compares tracked Pi files against `~/.pi/agent` (or a directory argument), checks only template settings, and reports names, not values. Exit status 1 means differences. Copy only reviewed differences and restart. To roll back, restore the previous files from your backup, removing replacement extensions from discovery first.
+
+Never bulk-copy a live agent directory into Git. Only the review skill is shared. Keep personal skills, provider stores, credentials, device IDs, backups, histories, local environment files and binaries outside the repository. Review staged content and Git identity before publishing.
+
+## Mac terminal (optional)
+
+Use `Brewfile` as a package list. Install the desired items manually with Homebrew. The shell expects fzf, jenv and GnuPG. Use the Nerd Font with Ghostty. Review aliases and paths before copying:
+
+```sh
+cp -i zsh/.zshrc zsh/.zprofile zsh/.p10k.zsh "$HOME/"
+mkdir -p "$HOME/.config/ghostty"
+cp -i ghostty/config "$HOME/.config/ghostty/"
+```
+
+On first launch the Zsh configuration fetches Zinit and its plugins. If needed, run `p10k configure`. For local environment variables, create `~/.env.secrets` privately (mode `600`) using `zsh/.env.secrets.template` as a reference. Never put real values in the template.
+
+## OpenCode (optional, separate from Pi)
+
+Install OpenCode separately. Review its settings, agents and plugins before copying. From the repository root:
+
+```sh
+o="$HOME/.config/opencode"
+mkdir -p "$o/agents" "$o/plugins"
+cp -i opencode/*.json opencode/AGENTS.md "$o/"
+cp -i opencode/agents/*.md "$o/agents/"
+cp -i opencode/plugins/*.js "$o/plugins/"
+```
+
+If using the plugins, review `package.json` and install the dependencies manually in that configuration directory.

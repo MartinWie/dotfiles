@@ -5,3 +5,25 @@ node_modules/
 bun.lock
 .serena/
 .idea/
+
+# Runtime state and personal overrides do not belong in this repo.
+.env
+.env.*
+!.env.secrets.template
+*.local
+*.log
+*.pem
+*.key
+*.tar.gz
+.pi/
+.auth/
+auth.json
+models-store.json
+settings.json
+sessions/
+backups/
+/pi/bin/
+/pi/install/
+/pi/extensions/corral.ts
+/pi/skills/*
+!/pi/skills/review/

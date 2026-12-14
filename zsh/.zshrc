@@ -84,7 +84,7 @@ alias ll='ls -all'
 
 alias sf='cd ~/Documents/Dev/Git/sherlock && python sherlock --print-found'
 
-alias python=/opt/homebrew/bin/python3.11
+alias python=python3
 alias pip=pip3
 alias idea_dev='cd /Applications/  && pydo -q -e Dev open "IntelliJ\ IDEA\ CE.app"'
 
@@ -105,10 +105,10 @@ jenv() {
   jenv "$@"
 }
 
-# opencode
-export PATH=$HOME/.opencode/bin:$PATH
-
-. "$HOME/.local/bin/env"
+typeset -U path
+[[ -d "$HOME/.opencode/bin" ]] && path=("$HOME/.opencode/bin" $path)
+path=("$HOME/.local/bin" $path)
+[[ -r "$HOME/.local/bin/env" ]] && source "$HOME/.local/bin/env"
 
 # ── Secrets (API keys, tokens) ────────────────────────────────────
 [[ -f ~/.env.secrets ]] && source ~/.env.secrets

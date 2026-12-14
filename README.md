@@ -24,11 +24,11 @@ Restart Pi after updates. Verify the mode, thinking level and context display. C
 
 | Control | Behavior |
 | --- | --- |
-| Shift+Tab | Cycle Auto → Plan → Ask → YOLO → Auto. Busy sessions skip YOLO. Resuming from YOLO restores Auto. |
+| Shift+Tab | Cycle Auto → Plan → Ask → YOLO → Auto. Works during runs and applies to subsequent tool calls. Resuming from YOLO restores Auto. |
 | Auto | Allow routine tasks, prompt on uncertain or high-risk actions, block critical ones. |
 | Plan | Only the read, list, find and grep inspection tools. |
 | Ask | Prompt for changes and project tasks. |
-| YOLO | Enter with Shift+Tab from Ask or `/yolo` from Auto while idle. Elevated Bash, including unknown commands, runs without prompting. Recognized standard `git push` and `gh pr create` commands still require confirmation. High and critical Bash risks are blocked. Other tools retain Auto rules. Toggle off with `/yolo` or Shift+Tab. Not saved. |
+| YOLO | Enter with Shift+Tab from Ask at any time, or `/yolo` from idle Auto. Elevated Bash, including unknown commands, runs without prompting. Recognized standard `git push` and `gh pr create` commands still require confirmation. High and critical Bash risks are blocked. Other tools retain Auto rules. Toggle off with `/yolo` or Shift+Tab. Not saved. |
 | Alt+T | Cycle thinking level on supported models. |
 | `/review` | Run the evidence-based review workflow. |
 

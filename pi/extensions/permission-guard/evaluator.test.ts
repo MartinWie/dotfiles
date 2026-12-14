@@ -212,7 +212,7 @@ test('Shift+Tab updates the footer and persists per session', async () => {
   assert.equal(calls, 3);
 });
 
-test('Ask wraps to Auto on busy cycles and resume; failed saves never enable YOLO', async () => {
+test('busy cycles enter temporary YOLO; resume and failed saves never enable it', async () => {
   const entries: any[] = [];
   let status = '', idle = false, fail = false;
   const hooks = setup(entries, entry => { if (fail) throw Error('disk full'); entries.push(entry); });
@@ -222,6 +222,11 @@ test('Ask wraps to Auto on busy cycles and resume; failed saves never enable YOL
   const cycle = () => hooks['shift+tab'](ctx);
   hooks.session_start({}, ctx);
   await cycle(); await cycle(); await cycle();
+  assert.equal(status, 'YOLO');
+  const bash = (command: string) => hooks.tool_call({ toolName: 'bash', input: { command } }, { ...ctx, cwd });
+  assert.equal(await bash('unknown'), undefined);
+  assert.equal((await bash('rm file')).block, true);
+  await cycle();
   assert.equal(status, 'Auto');
   idle = true;
   await cycle(); await cycle();

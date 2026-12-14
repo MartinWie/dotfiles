@@ -84,7 +84,9 @@ export function commandRisk(command: string, cwd: string): Decision {
   }
   for (let i = 0; i < command.length; i++) {
     const c = command[i];
-    if (quote !== "'" && (c === '`' || c === '\\' || (c === '$' && command[i + 1] === '('))) note('elevated', 'Shell expansion or escape');
+    // Bash preserves regex escapes like \( inside double quotes; they are literal arguments.
+    const escape = c === '\\' && (quote !== '"' || /[$`"\\\n]/.test(command[i + 1] ?? ''));
+    if (quote !== "'" && (c === '`' || escape || (c === '$' && command[i + 1] === '('))) note('elevated', 'Shell expansion or escape');
     if (quote) {
       if (c === quote) quote = '';
       else word += c;

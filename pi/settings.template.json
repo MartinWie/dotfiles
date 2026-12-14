@@ -1,5 +1,5 @@
 {
   "defaultProvider": "openai-codex",
   "defaultModel": "gpt-6.3-astra",
-  "hideThinkingBlock": true
+  "hideThinkingBlock": false
 }

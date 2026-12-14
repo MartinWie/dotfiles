@@ -26,28 +26,27 @@ export default function permissionGuard(pi: ExtensionAPI) {
     yolo = false;
     show(ctx);
   });
-  // Deliberately separate from saved modes and normal shortcut cycling.
+  function toggleYolo(ctx: ExtensionContext) {
+    yolo = !yolo;
+    show(ctx);
+    ctx.ui.notify(yolo ? 'YOLO: elevated Bash runs without approval. Standard pushes and PR creation ask first. /yolo or Shift+Tab exits.' : 'Back to Auto.', yolo ? 'warning' : 'info');
+  }
   pi.registerCommand('yolo', {
-    description: 'Toggle temporary YOLO from Auto: allow elevated Bash, block high and critical risk',
+    description: 'Toggle temporary YOLO from Auto: allow elevated Bash, ask before publishing, block high and critical risk',
     handler: async (_args, ctx) => {
       if (!ctx.hasUI) return;
       if (!yolo && (mode !== 'Auto' || !ctx.isIdle())) {
         ctx.ui.notify('Switch to Auto and wait for idle before enabling YOLO.', 'warning');
         return;
       }
-      yolo = !yolo;
-      show(ctx);
-      ctx.ui.notify(yolo ? 'YOLO: unrecognized Bash commands can run without approval. /yolo or Shift+Tab exits.' : 'Back to Auto.', yolo ? 'warning' : 'info');
+      toggleYolo(ctx);
     },
   });
   pi.registerShortcut('shift+tab', {
-    description: 'Cycle permissions: Auto → Plan → Ask',
+    description: 'Cycle permissions: Auto → Plan → Ask → YOLO (idle only)',
     handler: async ctx => {
-      if (yolo) {
-        yolo = false;
-        show(ctx);
-        return;
-      }
+      if (!ctx.hasUI) return;
+      if (yolo) return toggleYolo(ctx);
       const next = modes[(modes.indexOf(mode) + 1) % modes.length];
       try {
         pi.appendEntry(statusKey, next);
@@ -55,7 +54,9 @@ export default function permissionGuard(pi: ExtensionAPI) {
         ctx.ui.notify(`Couldn't save permissions. Still in ${mode} mode.`, 'error');
         return;
       }
+      // Ask wraps to saved Auto; YOLO is only a temporary overlay.
       mode = next;
+      if (mode === 'Auto' && ctx.isIdle()) return toggleYolo(ctx);
       show(ctx);
       if (!ctx.isIdle()) ctx.ui.notify('New permissions apply to future tool calls. Planning instructions refresh on your next prompt.', 'info');
     },
@@ -75,6 +76,7 @@ export default function permissionGuard(pi: ExtensionAPI) {
       let action: string, decision: Decision;
       if (toolName === 'bash' || toolName === 'powershell') {
         action = String(input.command ?? '');
+        if (!action.trim()) return block('Empty command');
         decision = toolName === 'bash' ? commandRisk(action, ctx.cwd) : { risk: 'elevated', reason: 'PowerShell command' };
       } else if (toolName === 'write' || toolName === 'edit') {
         action = String(input.path ?? input.file_path ?? '');
@@ -91,13 +93,13 @@ export default function permissionGuard(pi: ExtensionAPI) {
       const { risk, reason } = decision;
       if (risk === 'safe' || (risk === 'normal' && mode === 'Auto')) return;
       if (risk === 'critical') return block(reason);
-      if (yolo && toolName === 'bash') {
+      if (yolo && toolName === 'bash' && risk !== 'confirm') {
         if (risk === 'high') return block(`YOLO: ${reason}`);
         if (!ctx.hasUI || ctx.signal?.aborted) return block('YOLO unavailable');
         return;
       }
       if (!ctx.hasUI || ctx.signal?.aborted) return block(`${reason}; approval unavailable`);
-      const title = `${risk === 'high' ? '⚠ High risk' : risk === 'normal' ? 'Ask mode' : 'Elevated risk'} — ${reason}`;
+      const title = `${risk === 'high' ? '⚠ High risk' : risk === 'confirm' ? 'Publish' : risk === 'normal' ? 'Ask mode' : 'Elevated risk'} — ${reason}`;
       const display = (s: string) => JSON.stringify(s).replace(/[\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4,'0')}`);
       const requestedRevision = revision;
       const ok = await ctx.ui.confirm(title, `Directory: ${display(ctx.cwd)}\n${toolName}: ${display(action)}\n\nAllow once?`, { signal: ctx.signal });

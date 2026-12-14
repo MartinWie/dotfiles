@@ -16,7 +16,7 @@
 
 # Delegation
 - Delegate only for meaningful parallelism or independent verification.
-- Explicitly use `openai-codex` subscription models, including remotely. Check the current catalog: prefer GPT-6 Luna for routine work, 6.1 Terra or 6.2 Sol for more depth, 6.3 Astra for demanding tasks, or newer equivalents. Ask before other providers or API billing.
+- Explicitly use `openai-codex` subscription models, including remotely. Check the current catalog: default to the latest Sol model instead of Luna, including for routine work and reviews. Prefer GPT-6.3 Astra or newer equivalents for demanding tasks. Ask before other providers or API billing.
 
 # Communication
 - Be direct and factual. Keep updates brief. Suggest specific skill improvements for costly recurring lookups.

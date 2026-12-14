@@ -68,6 +68,42 @@ function setup(entries: any[] = [], save = (entry: any) => entries.push(entry)) 
   return handlers;
 }
 
+test('literal regex searches do not interrupt Auto reviewers; shell evaluation still does', () => {
+  assert.equal(commandRisk(String.raw`rg -n "enum AgentKind|refreshInstalled\(|AgentSkill.install\(" Sources Tests`, cwd).risk, 'safe');
+  for (const command of ['rg "$(something)"', 'rg "`something`"', 'rg "a\\\\b"', 'rg a\\b', 'rg "x" --pre cat']) {
+    assert.equal(commandRisk(command, cwd).risk, 'elevated', command);
+  }
+});
+
+test('publishing asks once in Auto and YOLO; empty calls never prompt and higher risks win', async () => {
+  const hooks = setup();
+  let prompts = 0, allow = false;
+  const ctx = { cwd, hasUI: true, isIdle: () => true, ui: {
+    theme: { fg: (_: string, text: string) => text }, setStatus() {}, notify() {},
+    confirm: async () => { prompts++; return allow; },
+  } };
+  const call = (command: string) => hooks.tool_call({ toolName: 'bash', input: { command } }, ctx);
+  for (const yolo of [false, true]) {
+    if (yolo) await hooks.yolo('', ctx);
+    for (const command of ['cd repo && git push -u origin feature/test', 'gh pr create --title "Title" --body "Body"', 'git push && gh pr create']) {
+      const before = prompts;
+      allow = true;
+      assert.equal(await call(command), undefined);
+      allow = false;
+      assert.equal((await call(command)).block, true);
+      assert.equal(prompts, before + 2);
+    }
+  }
+  const before = prompts;
+  allow = true;
+  for (const command of ['', '  ', 'git push -f', 'git push origin +main', 'git push --delete origin topic', 'gh pr create; rm file', 'git push; rm -rf /', 'corral approve 1234abcd']) {
+    assert.equal((await call(command)).block, true, command);
+  }
+  ctx.hasUI = false;
+  assert.equal((await call('gh pr create')).block, true);
+  assert.equal(prompts, before);
+});
+
 test('YOLO is temporary and changes only Bash approval, not protected tool calls', async () => {
   const entries: any[] = [];
   const hooks = setup(entries);
@@ -128,9 +164,10 @@ test('pending confirmations expire across sessions or a round trip through YOLO'
 
 test('Shift+Tab updates the footer and persists per session', async () => {
   const entries: any[] = [];
-  let status = '', calls = 0;
+  let status = '', calls = 0, message = '';
   const ctx = { cwd, hasUI: true, isIdle: () => true, sessionManager: { getEntries: () => entries }, ui: {
     theme: { fg: (_: string, text: string) => text }, setStatus: (_: string, text: string) => { status = text; },
+    notify: (text: string) => { message = text; },
     confirm: async () => { calls++; return false; },
   } };
   let hooks = setup(entries);
@@ -164,9 +201,38 @@ test('Shift+Tab updates the footer and persists per session', async () => {
   assert.equal((await call('corral_spawn_watch')).block, true);
   assert.equal(calls, 3);
   await cycle();
+  assert.equal(status, 'YOLO');
+  assert.match(message, /without approval/);
+  assert.equal(entries.at(-1).data, 'Auto');
+  assert.equal(await call('bash', 'unknown'), undefined);
+  assert.equal((await call('bash', 'rm file')).block, true);
+  await cycle();
   assert.match(status, /^Auto/);
   assert.equal(await call('write'), undefined);
   assert.equal(calls, 3);
+});
+
+test('Ask wraps to Auto on busy cycles and resume; failed saves never enable YOLO', async () => {
+  const entries: any[] = [];
+  let status = '', idle = false, fail = false;
+  const hooks = setup(entries, entry => { if (fail) throw Error('disk full'); entries.push(entry); });
+  const ctx = { hasUI: true, isIdle: () => idle, sessionManager: { getEntries: () => entries }, ui: {
+    theme: { fg: (_: string, text: string) => text }, setStatus: (_: string, text: string) => { status = text; }, notify() {},
+  } };
+  const cycle = () => hooks['shift+tab'](ctx);
+  hooks.session_start({}, ctx);
+  await cycle(); await cycle(); await cycle();
+  assert.equal(status, 'Auto');
+  idle = true;
+  await cycle(); await cycle();
+  fail = true;
+  await cycle();
+  assert.equal(status, 'Ask');
+  fail = false;
+  await cycle();
+  assert.equal(status, 'YOLO');
+  hooks.session_start({}, ctx);
+  assert.equal(status, 'Auto');
 });
 
 test('failed persistence leaves mode unchanged; retry while busy notifies', async () => {

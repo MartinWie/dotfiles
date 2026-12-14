@@ -1,4 +1,4 @@
-export const levels = ['safe', 'normal', 'elevated', 'high', 'critical'] as const;
+export const levels = ['safe', 'normal', 'elevated', 'confirm', 'high', 'critical'] as const;
 export type Risk = typeof levels[number];
 export const protectedPath = /(?:^|\/)(?:\.pi|\.git|\.ssh|\.agents|\.env(?:\..*)?|AGENTS\.md)(?:\/|$)/i;
 
@@ -18,10 +18,14 @@ export function classify(program: string, args: string[]): [Risk, string] {
   }
   if (/^(rm|rmdir|unlink|shred|trash|truncate)$/.test(program)) return ['high', 'File removal or truncation'];
   if (system.test(program) || /^(bash|sh|zsh|fish|dash|eval|source|exec|dd|diskutil)$/.test(program)) return ['high', 'System change, privilege elevation or shell execution'];
+  // Explicit publication always needs a one-shot confirmation, even in YOLO.
+  if (program === 'gh' && args[0] === 'pr' && args[1] === 'create') return ['confirm', 'Create a pull request'];
   if (program === 'git') {
     if (args[0] === 'branch' && args.length === 2 && args[1] === '--show-current') return ['safe', 'Git inspection'];
     if (args[0] === 'branch' && has(/^(-d|--delete)$/)) return ['high', 'Branch deletion'];
     const op = args[0] === '--no-optional-locks' ? args[1] : args[0];
+    if (op === 'push' && args.slice(args.indexOf(op) + 1).every(a =>
+      a === '-u' || a === '--set-upstream' || /^[a-zA-Z0-9_][a-zA-Z0-9_.\/-]*$/.test(a))) return ['confirm', 'Push Git changes'];
     if (/^(reset|clean|restore|checkout|rebase|push|rm)$/.test(op) || has(/^(-D|--force.*)$/)) return ['high', 'May discard or publish Git changes'];
     if (/^(status|diff|log|show|rev-parse|ls-files|grep|blame)$/.test(op) && !has(/^--(output|ext-diff|exec-path|config-env)/)) return ['safe', 'Git inspection'];
     if (/^(add|commit)$/.test(op)) return ['normal', 'Local Git changes'];

@@ -12,7 +12,7 @@ export default function (pi: ExtensionAPI) {
   const clock = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
   const windows = ['primary', 'secondary'] as const;
   type WindowData = { used_percent?: unknown; window_minutes?: unknown; limit_window_seconds?: unknown; reset_at?: unknown };
-  let streamSeen = false, limitsSeen = false, plus = false;
+  let streamSeen = false, limitsSeen = false;
   type Limits = Partial<Record<typeof windows[number], WindowData>>;
   let quotas: { used: number; reset: number; label: string }[] = [];
   let redraw: (() => void) | undefined;
@@ -25,7 +25,7 @@ export default function (pi: ExtensionAPI) {
           !Number.isFinite(seconds) || seconds <= 0 || !(reset > Date.now() && reset < 8.64e15)) return [];
       const duration = seconds === 604800 ? 'Weekly' : seconds % 3600 === 0 ? `${seconds / 3600}h` : `${seconds / 60}m`;
       const time = seconds === 5 * 3600 ? clock : resetTime;
-      return [{ used, reset, label: `${duration}: ${used}% used ${time.format(reset)}` }];
+      return [{ used, reset, label: `${duration}: ${used}% ${time.format(reset)}` }];
     });
     if (next.length) { quotas = next; redraw?.(); }
   }
@@ -33,15 +33,14 @@ export default function (pi: ExtensionAPI) {
   pi.on('model_select', () => {
     quotaFields = undefined;
     quotas = [];
-    streamSeen = limitsSeen = plus = false;
+    streamSeen = limitsSeen = false;
   });
   pi.on('provider_stream_event', ({ provider, data }) => {
     if (provider !== 'openai-codex') return;
     streamSeen = true;
-    const event = data as { type?: string; rate_limits?: Limits; plan_type?: string; metered_limit_name?: string; limit_name?: string; limit_id?: string };
+    const event = data as { type?: string; rate_limits?: Limits; metered_limit_name?: string; limit_name?: string; limit_id?: string };
     if (event?.type !== 'codex.rate_limits') return;
     limitsSeen = true;
-    if (event.plan_type) plus = event.plan_type === 'plus';
     const bucket = event.metered_limit_name ?? event.limit_name ?? event.limit_id ?? 'codex';
     if (event.rate_limits && bucket === 'codex') update(event.rate_limits);
   });
@@ -111,7 +110,6 @@ export default function (pi: ExtensionAPI) {
             parts.push(theme.fg('dim', 'ctx ') + theme.fg(color, label));
           }
           if (ctx.model?.provider === 'openai-codex' && ctx.modelRegistry.isUsingOAuth(ctx.model)) {
-            if (plus) parts.push(theme.fg('accent', 'Plus'));
             const live = current();
             if (!live.length) parts.push(theme.fg('dim', 'Quota unavailable'));
             for (const q of live) parts.push(theme.fg(q.used >= 90 ? 'error' : q.used >= 70 ? 'warning' : 'success', q.label));

@@ -56,6 +56,7 @@ export function registerBackground(pi: ExtensionAPI, shell: (path?: string) => P
     if (spinner) return spinner.setMessage(text);
     if (LoaderClass) ctx.ui.setWidget(widget, (tui, theme) => {
       const loader = new LoaderClass(tui, s => theme.fg('accent', s), s => theme.fg('muted', s), text);
+      loader.setPaddingX(3); // Match the editor's “── ” prefix before Working.
       spinner = loader;
       return {
         render: width => loader.render(width).slice(1), // Skip Loader's leading spacer.

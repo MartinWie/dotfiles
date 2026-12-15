@@ -41,7 +41,8 @@ test('one background spinner lists running names only and stops on completion or
     return {shortCircuit:true, url:'data:text/javascript,' + encodeURIComponent(`export class Loader {
       constructor(ui, fg, dim, text) { this.ui = ui; ui.started++; this.setMessage(text); }
       setMessage(text) { this.text = text; }
-      render() { return ['', '⠹ ' + this.text]; }
+      setPaddingX(columns) { this.inset = ' '.repeat(columns); }
+      render() { return ['', this.inset + '⠹ ' + this.text]; }
       stop() { this.ui.stopped++; }
     }`)};
   }});
@@ -55,19 +56,19 @@ test('one background spinner lists running names only and stops on completion or
     await f.start({command:'bash /tmp/build.sh --private'});
     await f.start({command:'npm run test -- --extra'});
     await f.start({command:'python3 scripts/check.py',name:'Check data'});
-    assert.deepEqual(widget.render(100), ['⠹ Background: build.sh · npm test · Check data']);
+    assert.deepEqual(widget.render(100), ['   ⠹ Background: build.sh · npm test · Check data']);
     assert.equal(tui.started,1);
     f.calls[1].resolve({exitCode:0}); await tick();
-    assert.deepEqual(widget.render(100), ['⠹ Background: build.sh · Check data']);
+    assert.deepEqual(widget.render(100), ['   ⠹ Background: build.sh · Check data']);
     f.calls[0].reject(Error('timeout:2')); f.calls[2].resolve({exitCode:1}); await tick();
     assert.equal(widget,undefined); assert.equal(tui.stopped,1);
     await f.start({command:'./next.sh --private',name:'bad\nname'});
-    assert.deepEqual(widget.render(100), ['⠹ Background: next.sh']);
+    assert.deepEqual(widget.render(100), ['   ⠹ Background: next.sh']);
     await f.start({command:'bash build --private'});
     await f.start({command:'bash "scripts/my script.sh" --private'});
     await f.start({command:'python3 -u scripts/check.py --private'});
     await f.start({command:'"scripts/direct job.sh" --private'});
-    assert.deepEqual(widget.render(100), ['⠹ Background: next.sh · build · my script.sh · check.py · direct job.sh']);
+    assert.deepEqual(widget.render(100), ['   ⠹ Background: next.sh · build · my script.sh · check.py · direct job.sh']);
     f.emit('session_tree'); assert.equal(widget,undefined); assert.equal(tui.stopped,2);
   } finally { f.emit('session_shutdown'); loader.deregister(); }
 });

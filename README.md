@@ -28,11 +28,17 @@ Restart Pi after updates. Verify the mode, thinking level and context display. C
 | Auto | Allow routine tasks, prompt on uncertain or high-risk actions, block critical ones. |
 | Plan | Only the read, list, find and grep inspection tools. |
 | Ask | Prompt for changes and project tasks. |
-| YOLO | Enter with Shift+Tab from Ask, or `/yolo` from idle Auto. Elevated Bash, including unknown commands, runs without prompting. Recognized standard `git push` and `gh pr create` commands still require confirmation. High and critical Bash risks are blocked. Other tools retain Auto rules. Toggle off with `/yolo` or Shift+Tab. Not saved. |
+| YOLO | Enter with Shift+Tab from Ask, or `/yolo` from idle Auto. Elevated Bash, including unknown commands, runs without prompting. Recognized standard `git push` and `gh pr create` commands still require confirmation. High and critical Bash risks are blocked. Edits and writes to ordinary files under `/tmp/` (including macOS `/private/tmp/`) skip the outside-project prompt. Protected paths, links, traversal, other owners’ files and group/world-writable destinations still require review. Other tools retain Auto rules. Toggle off with `/yolo` or Shift+Tab. Not saved. |
 | Alt+T | Cycle thinking level on supported models. |
 | `/review` | Run the evidence-based review workflow. |
 
-**YOLO is not a sandbox.** The classifier is heuristic. Unrecognized commands, project package installs and shell writes can run without approval. Use Auto unless you trust the entire task and environment.
+**YOLO is not a sandbox.** The classifier is heuristic. File checks happen before the tool opens a path; prefer a private temporary directory to avoid races in shared locations. Unrecognized commands, project package installs and shell writes can run without approval. Use Auto unless you trust the entire task and environment.
+
+### Background scripts (no Corral required)
+
+Ask Pi to run a finite local command in the background, for example “Run the test suite in the background while we review the docs.” `background_bash` returns a job ID immediately. Continue chatting or let Pi wait. Completions arrive together after the current turn, not as steering messages. Only job IDs and status are sent automatically. Pi can read the last 16 KiB of combined output per job with `background_result`. After a cancelled or failed turn, notices are displayed without starting another provider request.
+
+While scripts run, a separate animated indicator above the editor shows their names, for example `⠹ Background: build.sh · npm test`. Supply a short `name` for complex commands. Use `/jobs` to list jobs and `/jobs cancel ID` to stop one. Up to eight jobs can run or await delivery; the session retains up to 24 jobs. Timeout: one hour by default and at most. Use foreground scripts, not daemons. Reloading, switching sessions, navigating the session tree or quitting cancels outstanding jobs. The tool requires interactive Pi and active Bash. The permission guard applies the same command rules as for foreground Bash. Configure it by copying the entire `permission-guard` folder as above.
 
 Corral is optional. Its app supplies its own integration and skill. The custom watcher is inactive outside Corral. Independent review needs Corral; otherwise report the missing independence as described in the review skill.
 

@@ -20,7 +20,7 @@ export default function (pi) {
     description: 'Watch one direct child once, in the background, for completion or needed input. Returns immediately after checking ownership. No approval or child output is injected.',
     promptSnippet: 'Wake this Pi session when one of its Corral children finishes or needs input.',
     parameters: {type: 'object', properties: {id: {type: 'string'}}, required: ['id'], additionalProperties: false},
-    async execute(_call, {id}) {
+    async execute(_call, {id}, _signal, _update, ctx) {
       if (typeof id !== 'string' || !(/^[a-f0-9]{8}$/i.test(id) || uuid.test(id))) throw Error('Use an eight-character Corral ID or a full UUID.');
       id = id.toLowerCase();
       const key = id.slice(0, 8);
@@ -42,6 +42,11 @@ export default function (pi) {
           clear();
           return {content: [{type: 'text', text: `Already ${s.state}: ${s.id}.`}], details: {id: s.id, state: s.state}};
         }
+        // A current Corral hook takes over scheduling and reports the parent busy.
+        // Older hooks leave the native follow-up fallback in place.
+        const job = {id: s.id, controller, ctx, notify: wake, full: false};
+        pi.events.emit('corral:watch', job);
+        if (job.full) throw Error('At most eight active or pending Corral watches per session.');
         void (async () => {
           let state = 'watch ended without a status; check Corral';
           try {
@@ -51,7 +56,7 @@ export default function (pi) {
             else if (answer.ok && answer.session?.id === s.id && states.has(answer.session.state)) state = answer.session.state;
           } catch { /* Report a failed wait without trusting its output. */ }
           finally { clear(); }
-          wake(state);
+          job.notify(state);
         })().catch(() => {});
         return {content: [{type: 'text', text: `Watching ${s.id} for the next hour. You may finish this turn.`}], details: {id: s.id}};
       } catch (error) { clear(); throw error; }

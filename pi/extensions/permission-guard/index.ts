@@ -1,5 +1,6 @@
 import type { ExtensionAPI, ExtensionContext } from '@earendil-works/pi-coding-agent';
 import { commandRisk, fileRisk, type Decision } from './evaluator.ts';
+import { registerBackground } from './background.ts';
 
 const modes = ['Auto', 'Plan', 'Ask'] as const;
 type Mode = typeof modes[number];
@@ -74,13 +75,15 @@ export default function permissionGuard(pi: ExtensionAPI) {
       if (mode === 'Plan') return block('Plan mode: inspection only. The user can switch modes with Shift+Tab.');
       const input = event.input as Record<string, unknown>;
       let action: string, decision: Decision;
-      if (toolName === 'bash' || toolName === 'powershell') {
+      const bash = toolName === 'bash' || toolName === 'background_bash';
+      if (toolName === 'background_result') return;
+      if (bash || toolName === 'powershell') {
         action = String(input.command ?? '');
         if (!action.trim()) return block('Empty command');
-        decision = toolName === 'bash' ? commandRisk(action, ctx.cwd) : { risk: 'elevated', reason: 'PowerShell command' };
+        decision = bash ? commandRisk(action, ctx.cwd) : { risk: 'elevated', reason: 'PowerShell command' };
       } else if (toolName === 'write' || toolName === 'edit') {
         action = String(input.path ?? input.file_path ?? '');
-        decision = fileRisk(action, ctx.cwd);
+        decision = fileRisk(action, ctx.cwd, yolo);
       } else if (toolName === 'corral_watch' || (mode === 'Auto' && toolName === 'corral_spawn_watch')) return;
       else if (toolName === 'corral_spawn_watch') {
         action = `${input.cwd ?? ctx.cwd}: ${input.prompt ?? ''}`;
@@ -93,7 +96,7 @@ export default function permissionGuard(pi: ExtensionAPI) {
       const { risk, reason } = decision;
       if (risk === 'safe' || (risk === 'normal' && mode === 'Auto')) return;
       if (risk === 'critical') return block(reason);
-      if (yolo && toolName === 'bash' && risk !== 'confirm') {
+      if (yolo && bash && risk !== 'confirm') {
         if (risk === 'high') return block(`YOLO: ${reason}`);
         if (!ctx.hasUI || ctx.signal?.aborted) return block('YOLO unavailable');
         return;
@@ -106,4 +109,5 @@ export default function permissionGuard(pi: ExtensionAPI) {
       if (ok !== true || ctx.signal?.aborted || revision !== requestedRevision) return block('Not approved or mode changed');
     } catch { return block('Unable to evaluate or confirm action'); }
   });
+  registerBackground(pi);
 }

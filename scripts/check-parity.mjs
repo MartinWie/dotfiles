@@ -27,7 +27,7 @@ for (const file of files) {
     } else if (!expected.equals(actual)) report(name);
   } catch { report(name); }
 }
-for (const old of ['extensions/claude-footer.ts', 'extensions/auto-compact-400k.ts']) {
+for (const old of ['extensions/claude-footer.ts', 'extensions/auto-compact-400k.ts', 'extensions/corral-watch.ts']) {
   if (existsSync(join(target, old))) { console.error('Old extension still present:', old); differences++; }
 }
 console.log(`${files.length} managed files checked; ${differences} differences`);

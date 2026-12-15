@@ -25,5 +25,6 @@ backups/
 /pi/bin/
 /pi/install/
 /pi/extensions/corral.ts
+/pi/extensions/corral-watch.ts
 /pi/skills/*
 !/pi/skills/review/

@@ -59,7 +59,10 @@ export function commandRisk(command: string, cwd: string): Decision {
     } else words.push(word);
     word = '';
   }
-  function finish() {
+  let start = 0;
+  function finish(end: number) {
+    const segment = command.slice(start, end).trim();
+    start = end + 1;
     flush();
     if (redirect) note('elevated', 'Unresolved redirection');
     redirect = false;
@@ -68,7 +71,11 @@ export function commandRisk(command: string, cwd: string): Decision {
     words = [];
     if (['corral', '~/.local/bin/corral', `${homedir()}/.local/bin/corral`].includes(name)) {
       if (['list', 'status', 'output', 'capture', 'stats'].includes(args[0])) return;
-      if (args[0] === 'send' && args.length === 4 && args[2] === '$\\r' && args[3] === '--raw') {
+      // Check the original spelling: stripping quotes makes literal '$\r' look like Enter.
+      const raw = segment.split(/[ \t]+/);
+      if (args[0] === 'send' && raw.length === 5 && raw[1] === 'send' &&
+          /^[a-f0-9]{8}(?:-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})?$/i.test(raw[2]) &&
+          ((raw[3] === "$'\\r'" && raw[4] === '--raw') || (raw[3] === '--raw' && raw[4] === "$'\\r'"))) {
         if (result.risk === 'elevated' && result.reason === 'Complex shell syntax') result.reason = 'Remote Enter: prompt target unverified';
         return note('elevated', 'Remote Enter: prompt target unverified');
       }
@@ -105,7 +112,7 @@ export function commandRisk(command: string, cwd: string): Decision {
       if (c === quote) quote = '';
       else word += c;
     } else if (c === '"' || c === "'") quote = c;
-    else if (';|&\n()'.includes(c)) finish();
+    else if (';|&\n()'.includes(c)) finish(i);
     else if (c === '>' && word === '2' && !redirect && command.startsWith('>&1', i) &&
              (i === 1 || /[ \t\n;|&()]/.test(command[i - 2])) && /^(?:[ \t\n;|&()]|$)/.test(command.slice(i + 3, i + 4))) {
       // 2>&1 duplicates stdout, not a file write. Keep evaluating the command and pipeline.
@@ -121,7 +128,7 @@ export function commandRisk(command: string, cwd: string): Decision {
       word += c;
     }
   }
-  finish();
+  finish(command.length);
   if (quote || !command.trim()) note('elevated', 'Incomplete command');
   return result;
 }

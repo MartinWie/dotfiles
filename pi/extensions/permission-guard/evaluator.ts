@@ -5,24 +5,38 @@ import { classify, levels, protectedPath, type Risk } from './rules.ts';
 
 export type Decision = { risk: Risk; reason: string };
 
-export function fileRisk(path: string, cwd: string): Decision {
+export function fileRisk(path: string, cwd: string, allowTemp = false): Decision {
   const review: Decision = { risk: 'elevated', reason: 'Outside project, protected path or uncertain destination' };
   const raw = path.replace(/^@/, '').replace(/^~(?=\/|$)/, homedir());
-  if (!raw || raw.split('/').includes('..')) return review;
+  if (!raw || raw.startsWith('file://') || raw.split('/').includes('..')) return review;
   const target = resolve(cwd, raw);
-  const rel = relative(cwd, target);
-  if (!rel || rel === '..' || rel.startsWith('../') || protectedPath.test(target)) return review;
+  if (protectedPath.test(target)) return review;
+  let root = cwd;
+  const projectPath = relative(cwd, target);
+  const outside = projectPath === '..' || projectPath.startsWith('../');
   try {
-    if (protectedPath.test(realpathSync(cwd))) return review;
-    let current = cwd;
+    // macOS aliases /tmp to /private/tmp. Trust only the system root, never
+    // a symlink further down the path or an arbitrary TMPDIR override.
+    if (outside && allowTemp && (target.startsWith('/tmp/') || target.startsWith('/private/tmp/'))) {
+      // Pi normalizes Unicode spaces before opening tool paths.
+      if (/[\u00a0\u2000-\u200a\u202f\u205f\u3000]/.test(raw)) return review;
+      const canonical = realpathSync('/tmp');
+      if (canonical !== '/tmp' && !(process.platform === 'darwin' && canonical === '/private/tmp')) return review;
+      if (target.startsWith('/tmp/')) root = '/tmp';
+      else if (canonical === '/private/tmp') root = canonical;
+    }
+    const rel = relative(root, target);
+    if (!rel || rel === '..' || rel.startsWith('../') || protectedPath.test(realpathSync(root))) return review;
+    let current = root;
     for (const part of rel.split('/')) {
       current = resolve(current, part);
       const stat = lstatSync(current, { throwIfNoEntry: false });
       if (!stat) break;
-      if (stat.isSymbolicLink() || (!stat.isDirectory() && (!stat.isFile() || stat.nlink > 1))) return review;
+      if (stat.isSymbolicLink() || (!stat.isDirectory() && (current !== target || !stat.isFile() || stat.nlink > 1))) return review;
+      if (outside && (stat.uid !== process.getuid?.() || (stat.mode & 0o022) || (current === target && !stat.isFile()))) return review;
     }
   } catch { return review; }
-  return { risk: 'normal', reason: 'Project file' };
+  return { risk: 'normal', reason: root === cwd ? 'Project file' : 'Temporary file' };
 }
 
 // Recognize simple commands only. Ambiguous shell constructs require review.

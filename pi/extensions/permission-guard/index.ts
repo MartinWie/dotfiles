@@ -83,7 +83,7 @@ export default function permissionGuard(pi: ExtensionAPI) {
         decision = bash ? commandRisk(action, ctx.cwd) : { risk: 'elevated', reason: 'PowerShell command' };
       } else if (toolName === 'write' || toolName === 'edit') {
         action = String(input.path ?? input.file_path ?? '');
-        decision = fileRisk(action, ctx.cwd);
+        decision = fileRisk(action, ctx.cwd, yolo);
       } else if (toolName === 'corral_watch' || (mode === 'Auto' && toolName === 'corral_spawn_watch')) return;
       else if (toolName === 'corral_spawn_watch') {
         action = `${input.cwd ?? ctx.cwd}: ${input.prompt ?? ''}`;

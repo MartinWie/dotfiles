@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import { chmodSync, linkSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { commandRisk, fileRisk } from './evaluator.ts';
 import guard from './index.ts';
@@ -48,6 +48,42 @@ test('project boundaries and protected paths', () => {
     assert.equal(fileRisk(path, cwd).risk, 'elevated', path);
   }
 });
+test('only YOLO extends edit and write to ordinary /tmp descendants', async () => {
+  const dir = mkdtempSync('/tmp/pi-guard-test-');
+  const hooks = setup();
+  let prompts = 0;
+  const ctx = { cwd, isIdle: () => true, hasUI: true, ui: {
+    theme: { fg: (_: string, text: string) => text }, setStatus() {}, notify() {}, confirm: async () => { prompts++; return false; },
+  } };
+  const call = (toolName: string, path: string) => hooks.tool_call({toolName, input:{path}}, ctx);
+  try {
+    writeFileSync(`${dir}/example`, 'ok', { mode: 0o600 });
+    writeFileSync(`${dir}/shared`, 'ok');
+    chmodSync(`${dir}/shared`, 0o660);
+    symlinkSync(dir, `${dir}/link`);
+    symlinkSync(`${dir}/missing`, `${dir}/dangling`);
+    writeFileSync(`${dir}/other`, 'ok');
+    linkSync(`${dir}/other`, `${dir}/hard`);
+    for (const mode of ['Auto','Plan','Ask','YOLO']) {
+      for (const tool of ['edit','write']) {
+        for (const path of [`${dir}/example`, `${dir}/new/result`, `${realpathSync(dir)}/new`, `@${dir}/output`]) {
+          prompts = 0;
+          assert.equal(Boolean((await call(tool, path))?.block), mode !== 'YOLO', `${mode} ${path}`);
+          assert.equal(prompts, mode === 'Auto' || mode === 'Ask' ? 1 : 0);
+        }
+        for (const path of ['/tmp-other/test','/tmp','/var/tmp/result','/etc/test',`${dir}/../out`,`${dir}/.env`,
+          `${dir}/.ssh/file`,`${dir}/.git/config`,`${dir}/link/out`,`${dir}/dangling`,`${dir}/hard`,`${dir}/shared`,`${dir}/example/out`]) {
+          prompts = 0;
+          assert.equal((await call(tool, path))?.block, true, `${mode} ${path}`);
+          assert.equal(prompts, mode === 'Plan' ? 0 : 1);
+        }
+      }
+      await hooks['shift+tab'](ctx);
+    }
+    assert.equal((await call('edit', `${dir}/example`)).block, true);
+  } finally { rmSync(dir, {recursive:true}); }
+});
+
 test('symlink parents, including dangling links', () => {
   const dir = mkdtempSync(join(cwd, '.guard-test-'));
   try {

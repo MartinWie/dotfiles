@@ -40,7 +40,7 @@ Ask Pi to run a finite local command in the background, for example “Run the t
 
 While scripts run, a separate animated indicator above the editor shows their names, for example `⠹ Background: build.sh · npm test`. Supply a short `name` for complex commands. Use `/jobs` to list jobs and `/jobs cancel ID` to stop one. Up to eight jobs can run or await delivery; the session retains up to 24 jobs. Timeout: one hour by default and at most. Use foreground scripts, not daemons. Reloading, switching sessions, navigating the session tree or quitting cancels outstanding jobs. The tool requires interactive Pi and active Bash. The permission guard applies the same command rules as for foreground Bash. Configure it by copying the entire `permission-guard` folder as above.
 
-Corral is optional. Its app supplies its own integration and skill. The custom watcher is inactive outside Corral. Independent review needs Corral; otherwise report the missing independence as described in the review skill.
+Pi needs no orchestrator. Independent review can use any authorized delegation tool; without one, report the missing independence. Optional Corral users: the app supplies both watch tools in `corral.ts` and its own skill. Move the old `corral-watch.ts` outside extension discovery, update the Pi hook and skill in Corral, then reload Pi. With older hooks use the CLI for existing children.
 
 ### Checks and updates
 

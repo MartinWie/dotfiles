@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import compact from '../pi/extensions/auto-compact-200k.ts';
-import watch from '../pi/extensions/corral-watch.ts';
 import { registerBackground } from '../pi/extensions/permission-guard/background.ts';
 import { setImmediate as tick } from 'node:timers/promises';
 
@@ -144,35 +143,6 @@ test('standalone job limits, disabled Bash, user cancellation and tree changes',
   f.emit('session_tree'); await tick();
   assert.ok(f.calls.every(c => c.signal.aborted)); assert.equal(f.messages.length,1);
   await assert.rejects(f.tools.background_result('', {id:1}), /expired/);
-});
-
-test('existing child watch respects hook capacity, handoff and legacy fallback', async () => {
-  const parent = '11111111-2222-3333-4444-555555555555', id = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
-  const original = process.env.CORRAL_SESSION;
-  let tool, mode = 'full', waits = 0;
-  const messages = [];
-  try {
-    process.env.CORRAL_SESSION = parent;
-    watch({on() {}, registerTool(t) { tool = t; },
-      events: {emit(name, job) {
-        assert.equal(name, 'corral:watch');
-        if (mode === 'full') job.full = true;
-        if (mode === 'handoff') job.notify = state => messages.push(state);
-      }},
-      async exec(_, [op]) {
-        if (op === 'wait') waits++;
-        return {code: 0, stdout: JSON.stringify({ok:true, session:{parent, id, state: op === 'wait' ? 'done' : 'working'}})};
-      },
-      sendMessage(m) { messages.push(m.content); },
-    });
-  } finally {
-    if (original === undefined) delete process.env.CORRAL_SESSION;
-    else process.env.CORRAL_SESSION = original;
-  }
-  await assert.rejects(tool.execute('', {id}), /eight/);
-  assert.equal(waits, 0);
-  for (mode of ['handoff', 'legacy']) await tool.execute('', {id});
-  assert.deepEqual(messages, ['done', `Corral child ${id}: done.`]);
 });
 
 test('compaction waits for 200K, sufficient context, and idle without queued work', async () => {

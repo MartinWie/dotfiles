@@ -25,6 +25,15 @@ test('Auto recognizes monitoring without authorizing remote control', () => {
   const send = `${cli} send 1234abcd $'\\r' --raw; sleep 4; ${cli} output 1234abcd --screen --lines 24`;
   assert.equal(commandRisk(send, cwd).risk, 'elevated');
   assert.match(commandRisk(send, cwd).reason, /Remote Enter/);
+  assert.equal(commandRisk(`corral send 1234abcd --raw $'\\r'`, cwd).risk, 'elevated');
+  assert.equal(commandRisk(`corral send 1234abcd --raw $'\\r' extra`, cwd).risk, 'high');
+  assert.equal(commandRisk(`corral send 1234abcd --raw $'yes\\r'`, cwd).risk, 'high');
+  assert.equal(commandRisk(`corral send $target --raw $'\\r'`, cwd).risk, 'high');
+  for (const literal of ["'$\\r'", '"$\\r"', '$\\r', "''$'\\r'"]) {
+    assert.equal(commandRisk(`corral send 1234abcd --raw ${literal}`, cwd).risk, 'high', literal);
+    assert.equal(commandRisk(`corral send 1234abcd ${literal} --raw`, cwd).risk, 'high', literal);
+  }
+  assert.equal(commandRisk(`corral send 1234abcd --raw $'\\r'; corral send 1234abcd --raw '$\\r'`, cwd).risk, 'high');
   assert.equal(commandRisk(`${send}; rm file`, cwd).risk, 'high');
   assert.equal(commandRisk(`${cli} send 1234abcd 'other input' --raw`, cwd).risk, 'high');
   assert.equal(commandRisk(`${cli} approve 1234abcd`, cwd).risk, 'high');
@@ -102,6 +111,11 @@ function setup(entries: any[] = [], save = (entry: any) => entries.push(entry)) 
     registerShortcut(key: string, shortcut: any) { handlers[key] = shortcut.handler; },
     appendEntry(customType: string, data: unknown) { save({ type: 'custom', customType, data }); },
   } as any);
+  const withSession = (ctx: any) => ({...ctx, sessionManager: {getSessionId: () => 'original', ...ctx.sessionManager}});
+  const cycle = handlers['shift+tab'], toggle = handlers.yolo, start = handlers.session_start;
+  handlers['shift+tab'] = ctx => cycle(withSession(ctx));
+  handlers.yolo = (args, ctx) => toggle(args, withSession(ctx));
+  handlers.session_start = (event, ctx) => start(event, withSession(ctx));
   return handlers;
 }
 
@@ -122,7 +136,8 @@ test('publishing asks once in Auto and YOLO; empty calls never prompt and higher
   const call = (command: string) => hooks.tool_call({ toolName: 'bash', input: { command } }, ctx);
   for (const yolo of [false, true]) {
     if (yolo) await hooks.yolo('', ctx);
-    for (const command of ['cd repo && git push -u origin feature/test', 'gh pr create --title "Title" --body "Body"', 'git push && gh pr create']) {
+    for (const command of ['cd repo && git push -u origin feature/test', 'gh pr create --title "Title" --body "Body"', 'git push && gh pr create',
+      ...cases.high, 'git push -f', 'git push origin +main', 'git push --delete origin topic', 'gh pr create; rm file', 'corral approve 1234abcd', 'corral send 1234abcd --raw text']) {
       const before = prompts;
       allow = true;
       assert.equal(await call(command), undefined);
@@ -133,15 +148,16 @@ test('publishing asks once in Auto and YOLO; empty calls never prompt and higher
   }
   const before = prompts;
   allow = true;
-  for (const command of ['', '  ', 'git push -f', 'git push origin +main', 'git push --delete origin topic', 'gh pr create; rm file', 'git push; rm -rf /', 'corral approve 1234abcd']) {
+  for (const command of ['', '  ', 'git push; rm -rf /', ...cases.critical]) {
     assert.equal((await call(command)).block, true, command);
   }
   ctx.hasUI = false;
   assert.equal((await call('gh pr create')).block, true);
+  assert.equal((await call('rm file')).block, true);
   assert.equal(prompts, before);
 });
 
-test('YOLO is temporary and changes only Bash approval, not protected tool calls', async () => {
+test('YOLO persists until explicitly disabled without granting protected tool calls', async () => {
   const entries: any[] = [];
   const hooks = setup(entries);
   let status = '', prompts = 0, idle = true;
@@ -154,7 +170,8 @@ test('YOLO is temporary and changes only Bash approval, not protected tool calls
   await hooks.yolo('', ctx);
   assert.equal(status, 'YOLO');
   for (const command of [...cases.safe, ...cases.normal, ...cases.elevated]) assert.equal(await call(command), undefined, command);
-  for (const command of [...cases.high, ...cases.critical]) assert.equal((await call(command)).block, true, command);
+  for (const command of cases.critical) assert.equal((await call(command)).block, true, command);
+  assert.equal(await call(`corral send 1234abcd --raw $'\\r' && corral send 11111111-2222-3333-4444-555555555555 $'\\r' --raw`), undefined);
   assert.equal(prompts, 0);
   for (const tool of ['write', 'edit', 'powershell', 'custom']) assert.equal((await call('unknown', tool)).block, true);
   assert.equal(prompts, 4);
@@ -172,8 +189,12 @@ test('YOLO is temporary and changes only Bash approval, not protected tool calls
   await hooks.yolo('', ctx);
   assert.equal(status, 'Auto');
   await hooks.yolo('', ctx);
-  assert.equal(entries.length, 0);
-  hooks.session_start({}, ctx);
+  assert.deepEqual(entries.at(-1).data, {mode:'YOLO', sessionId:'original'});
+  hooks.session_start({reason:'reload'}, ctx);
+  assert.equal(status, 'YOLO');
+  assert.equal(await call('unknown'), undefined);
+  await hooks.yolo('', ctx);
+  hooks.session_start({reason:'resume'}, ctx);
   assert.equal(status, 'Auto');
   for (const mode of ['Plan', 'Ask']) {
     await hooks['shift+tab'](ctx);
@@ -262,16 +283,16 @@ test('Shift+Tab updates the footer and persists per session', async () => {
   await cycle();
   assert.equal(status, 'YOLO');
   assert.match(message, /without approval/);
-  assert.equal(entries.at(-1).data, 'Auto');
+  assert.deepEqual(entries.at(-1).data, {mode:'YOLO', sessionId:'original'});
   assert.equal(await call('bash', 'unknown'), undefined);
   assert.equal((await call('bash', 'rm file')).block, true);
   await cycle();
   assert.match(status, /^Auto/);
   assert.equal(await call('write'), undefined);
-  assert.equal(calls, 3);
+  assert.equal(calls, 4);
 });
 
-test('busy cycles enter temporary YOLO; resume and failed saves never enable it', async () => {
+test('busy cycles persist YOLO for this session only; failed saves leave the mode unchanged', async () => {
   const entries: any[] = [];
   let status = '', idle = false, fail = false, prompts = 0;
   const hooks = setup(entries, entry => { if (fail) throw Error('disk full'); entries.push(entry); });
@@ -285,10 +306,10 @@ test('busy cycles enter temporary YOLO; resume and failed saves never enable it'
   assert.equal(status, 'YOLO');
   const bash = (command: string) => hooks.tool_call({ toolName: 'bash', input: { command } }, { ...ctx, cwd });
   assert.equal(await bash('unknown'), undefined);
-  assert.equal((await bash('rm file')).block, true);
-  assert.equal(prompts, 0);
-  assert.equal(await bash('git push'), undefined);
+  assert.equal(await bash('rm file'), undefined);
   assert.equal(prompts, 1);
+  assert.equal(await bash('git push'), undefined);
+  assert.equal(prompts, 2);
   await cycle();
   assert.equal(status, 'Auto');
   idle = true;
@@ -299,7 +320,21 @@ test('busy cycles enter temporary YOLO; resume and failed saves never enable it'
   fail = false;
   await cycle();
   assert.equal(status, 'YOLO');
-  hooks.session_start({}, ctx);
+  const resumed = setup(entries);
+  resumed.session_start({reason:'resume'}, ctx);
+  assert.equal(status, 'YOLO');
+  assert.equal(await resumed.tool_call({toolName:'bash', input:{command:'unknown'}}, {...ctx, cwd}), undefined);
+  assert.equal(prompts, 2);
+  resumed.session_start({reason:'fork'}, {...ctx, sessionManager:{...ctx.sessionManager, getSessionId: () => 'fork'}});
+  assert.equal(status, 'Auto');
+  resumed.session_start({reason:'startup'}, {...ctx, hasUI:false});
+  assert.equal((await resumed.tool_call({toolName:'write', input:{path:'/tmp/example'}}, {...ctx, cwd, hasUI:false})).block, true);
+  fail = true;
+  await hooks.yolo('', ctx);
+  assert.equal(entries.at(-1).data.mode, 'YOLO');
+  fail = false;
+  await cycle();
+  resumed.session_start({reason:'reload'}, ctx);
   assert.equal(status, 'Auto');
 });
 

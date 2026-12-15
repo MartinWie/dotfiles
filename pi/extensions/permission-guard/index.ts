@@ -24,42 +24,42 @@ export default function permissionGuard(pi: ExtensionAPI) {
     const last = ctx.sessionManager.getEntries().findLast(e => e.type === 'custom' && e.customType === statusKey);
     const saved = last?.type === 'custom' ? last.data : undefined;
     mode = modes.find(m => m === saved) ?? 'Auto';
-    yolo = false;
+    // Forks copy custom entries. Only restore YOLO in the original interactive session.
+    yolo = ctx.hasUI && !!saved && typeof saved === 'object' && 'mode' in saved && saved.mode === 'YOLO' &&
+      'sessionId' in saved && typeof saved.sessionId === 'string' && saved.sessionId === ctx.sessionManager.getSessionId();
     show(ctx);
   });
-  function toggleYolo(ctx: ExtensionContext) {
-    yolo = !yolo;
+  function select(ctx: ExtensionContext, next: Mode | 'YOLO') {
+    try {
+      pi.appendEntry(statusKey, next === 'YOLO' ? { mode: next, sessionId: ctx.sessionManager.getSessionId() } : next);
+    } catch {
+      ctx.ui.notify(`Couldn't save permissions. Still in ${yolo ? 'YOLO' : mode} mode.`, 'error');
+      return;
+    }
+    const leavingYolo = yolo;
+    yolo = next === 'YOLO';
+    mode = next === 'YOLO' ? 'Auto' : next;
     show(ctx);
-    ctx.ui.notify(yolo ? 'YOLO: elevated Bash runs without approval. Standard pushes and PR creation ask first. /yolo or Shift+Tab exits.' : 'Back to Auto.', yolo ? 'warning' : 'info');
+    if (yolo) ctx.ui.notify('YOLO: elevated Bash runs without approval until you switch modes in this session. Publishing and high-risk commands ask first.', 'warning');
+    else if (leavingYolo) ctx.ui.notify('Back to Auto.', 'info');
+    else if (!ctx.isIdle()) ctx.ui.notify('New permissions apply to future tool calls. Planning instructions refresh on your next prompt.', 'info');
   }
   pi.registerCommand('yolo', {
-    description: 'Toggle temporary YOLO from Auto: allow elevated Bash, ask before publishing, block high and critical risk',
+    description: 'Toggle session YOLO from Auto: allow elevated Bash, ask for publishing and high risk, block critical risk',
     handler: async (_args, ctx) => {
       if (!ctx.hasUI) return;
       if (!yolo && (mode !== 'Auto' || !ctx.isIdle())) {
         ctx.ui.notify('Switch to Auto and wait for idle before enabling YOLO.', 'warning');
         return;
       }
-      toggleYolo(ctx);
+      select(ctx, yolo ? 'Auto' : 'YOLO');
     },
   });
   pi.registerShortcut('shift+tab', {
     description: 'Cycle permissions: Auto → Plan → Ask → YOLO',
     handler: async ctx => {
       if (!ctx.hasUI) return;
-      if (yolo) return toggleYolo(ctx);
-      const next = modes[(modes.indexOf(mode) + 1) % modes.length];
-      try {
-        pi.appendEntry(statusKey, next);
-      } catch {
-        ctx.ui.notify(`Couldn't save permissions. Still in ${mode} mode.`, 'error');
-        return;
-      }
-      // Ask wraps to saved Auto; YOLO is only a temporary overlay.
-      mode = next;
-      if (mode === 'Auto') return toggleYolo(ctx);
-      show(ctx);
-      if (!ctx.isIdle()) ctx.ui.notify('New permissions apply to future tool calls. Planning instructions refresh on your next prompt.', 'info');
+      select(ctx, yolo ? 'Auto' : modes[modes.indexOf(mode) + 1] ?? 'YOLO');
     },
   });
   pi.on('before_agent_start', event => {
@@ -96,8 +96,7 @@ export default function permissionGuard(pi: ExtensionAPI) {
       const { risk, reason } = decision;
       if (risk === 'safe' || (risk === 'normal' && mode === 'Auto')) return;
       if (risk === 'critical') return block(reason);
-      if (yolo && bash && risk !== 'confirm') {
-        if (risk === 'high') return block(`YOLO: ${reason}`);
+      if (yolo && bash && risk === 'elevated') {
         if (!ctx.hasUI || ctx.signal?.aborted) return block('YOLO unavailable');
         return;
       }

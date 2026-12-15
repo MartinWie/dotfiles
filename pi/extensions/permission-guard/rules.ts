@@ -21,13 +21,19 @@ export function classify(program: string, args: string[]): [Risk, string] {
   // Explicit publication always needs a one-shot confirmation, even in YOLO.
   if (program === 'gh' && args[0] === 'pr' && args[1] === 'create') return ['confirm', 'Create a pull request'];
   if (program === 'git') {
+    // Recognize inspection from a sibling checkout without relaxing other Git operations.
+    let i = 0;
+    while (args[i] === '-C' && args[i + 1] && !args[i + 1].startsWith('-')) i += 2;
+    if (args[i] === '--no-optional-locks') i++;
+    if (args[i] === 'worktree' && args[i + 1] === 'list' &&
+        args.slice(i + 2).every(a => ['--porcelain', '-z', '-v', '--verbose'].includes(a))) return ['safe', 'Git inspection'];
     if (args[0] === 'branch' && args.length === 2 && args[1] === '--show-current') return ['safe', 'Git inspection'];
     if (args[0] === 'branch' && has(/^(-d|--delete)$/)) return ['high', 'Branch deletion'];
     const op = args[0] === '--no-optional-locks' ? args[1] : args[0];
     if (op === 'push' && args.slice(args.indexOf(op) + 1).every(a =>
       a === '-u' || a === '--set-upstream' || /^[a-zA-Z0-9_][a-zA-Z0-9_.\/-]*$/.test(a))) return ['confirm', 'Push Git changes'];
     if (/^(reset|clean|restore|checkout|rebase|push|rm)$/.test(op) || has(/^(-D|--force.*)$/)) return ['high', 'May discard or publish Git changes'];
-    if (/^(status|diff|log|show|rev-parse|ls-files|grep|blame)$/.test(op) && !has(/^--(output|ext-diff|exec-path|config-env)/)) return ['safe', 'Git inspection'];
+    if (/^(status|diff|log|show|rev-parse|ls-files|grep|blame)$/.test(args[i]) && !has(/^--(output|ext-diff|exec-path|config-env)/)) return ['safe', 'Git inspection'];
     if (/^(add|commit)$/.test(op)) return ['normal', 'Local Git changes'];
   }
   if (packages.test(program)) {

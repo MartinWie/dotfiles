@@ -102,9 +102,22 @@ test('symlink parents, including dangling links', () => {
     }
   } finally { rmSync(dir, { recursive: true }); }
 });
-function setup(entries: any[] = [], save = (entry: any) => entries.push(entry)) {
+test('read-only worktree listings are inspections, not arbitrary worktree commands', () => {
+  for (const command of ['git worktree list; git status --short; git diff --stat HEAD --',
+    'git -C repo worktree list --porcelain -z', 'git worktree list --verbose',
+    'git -C repo worktree list; git -C repo status -sb; git -C repo diff --stat' ]) {
+    assert.equal(commandRisk(command, cwd).risk, 'safe', command);
+  }
+  for (const command of ['git worktree remove dir', 'git worktree add dir', 'git worktree prune',
+    'git worktree list --output=foo', 'git -C repo diff --output=foo', 'git worktree list; rm file']) {
+    assert.notEqual(commandRisk(command, cwd).risk, 'safe', command);
+  }
+});
+
+function setup(entries: any[] = [], save = (entry: any) => entries.push(entry), events?: {emit(name:string, data:any):void}) {
   const handlers: Record<string, (...args: any[]) => any> = {};
   guard({
+    events,
     on(name: string, fn: (...args: any[]) => any) { handlers[name] = fn; },
     registerCommand(key: string, command: any) { handlers[key] = command.handler; },
     registerTool() {},
@@ -201,6 +214,51 @@ test('YOLO persists until explicitly disabled without granting protected tool ca
     await hooks.yolo('', ctx);
     assert.equal(status, mode);
     assert.equal((await call('unknown')).block, true);
+  }
+});
+
+test('only fresh interactive delegates accept and persist the launch mode', async () => {
+  for (const initial of ['Auto','Plan','Ask','YOLO','invalid',undefined]) {
+    const entries: any[] = [], published: string[] = [];
+    const hooks = setup(entries, undefined, {emit(name, data) {
+      if (name === 'pi:delegation-default') data.mode = initial;
+      if (name === 'pi:permission-mode') published.push(data.mode);
+    }});
+    const ctx = {cwd, mode:'tui', hasUI:true, isIdle:()=>true, sessionManager:{getEntries:()=>entries}, ui:{
+      theme:{fg:(_:string,s:string)=>s}, setStatus(){}, notify(){}, confirm:async()=>false,
+    }};
+    hooks.session_start({reason:'startup'}, ctx);
+    const expected = initial && initial !== 'invalid' ? initial : 'Auto';
+    assert.equal(published.at(-1), expected);
+    hooks.session_start({reason:'reload'}, ctx);
+    assert.equal(published.at(-1), expected);
+    const cmd = (command:string) => hooks.tool_call({toolName:'bash',input:{command}},ctx);
+    assert.equal(Boolean((await cmd('unknown'))?.block), expected !== 'YOLO');
+    assert.equal((await cmd(`corral send 1234abcd --raw $'\\r'`)).block, true);
+    assert.equal((await cmd(`corral send 1234abcd $'\\r' --raw`)).block, true);
+    for (const prefix of ['command', 'env KEY=value', 'KEY=value', 'env command']) {
+      assert.equal((await cmd(`${prefix} ~/.local/bin/corral send 1234abcd --raw $'\\r'`)).block, true);
+    }
+    assert.equal((await cmd('rm file')).block, true);
+    await hooks['shift+tab'](ctx);
+    const changed = published.at(-1);
+    assert.notEqual(changed, expected);
+    hooks.session_start({reason:'startup'},ctx);
+    assert.equal(published.at(-1), changed);
+  }
+});
+
+test('no inherited permissions for independent, resumed, forked or noninteractive sessions', () => {
+  for (const reason of ['new','resume','fork','reload','startup']) {
+    for (const mode of ['tui','rpc']) {
+      const entries = reason === 'startup' && mode === 'tui' ? [{type:'message'}] : [];
+      let status = '';
+      const hooks = setup(entries, undefined, {emit(name,data) { if (name === 'pi:delegation-default') data.mode = 'YOLO'; }});
+      hooks.session_start({reason},{mode, hasUI:true, sessionManager:{getEntries:()=>entries}, ui:{
+        theme:{fg:(_:string,s:string)=>s}, setStatus:(_:string,s:string)=>{status=s}, notify(){},
+      }});
+      assert.equal(status,'Auto');
+    }
   }
 });
 

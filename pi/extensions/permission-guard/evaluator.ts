@@ -40,7 +40,7 @@ export function fileRisk(path: string, cwd: string, allowTemp = false): Decision
 }
 
 // Recognize simple commands only. Ambiguous shell constructs require review.
-export function commandRisk(command: string, cwd: string): Decision {
+export function commandRisk(command: string, cwd: string, allowRawEnter = true): Decision {
   let result: Decision = { risk: 'safe', reason: 'Inspection' };
   function note(risk: Risk, reason: string) {
     if (levels.indexOf(risk) > levels.indexOf(result.risk)) result = { risk, reason };
@@ -67,13 +67,17 @@ export function commandRisk(command: string, cwd: string): Decision {
     if (redirect) note('elevated', 'Unresolved redirection');
     redirect = false;
     if (!words.length) return;
+    // Delegates must confirm session control even behind command/env wrappers or assignments.
+    if (!allowRawEnter && words.some((w, i) => basename(w) === 'corral' && ['send', 'approve', 'deny'].includes(words[i + 1]))) {
+      note('high', 'Control another session or answer its prompt');
+    }
     const [name, ...args] = words;
     words = [];
     if (['corral', '~/.local/bin/corral', `${homedir()}/.local/bin/corral`].includes(name)) {
       if (['list', 'status', 'output', 'capture', 'stats'].includes(args[0])) return;
       // Check the original spelling: stripping quotes makes literal '$\r' look like Enter.
       const raw = segment.split(/[ \t]+/);
-      if (args[0] === 'send' && raw.length === 5 && raw[1] === 'send' &&
+      if (allowRawEnter && args[0] === 'send' && raw.length === 5 && raw[1] === 'send' &&
           /^[a-f0-9]{8}(?:-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})?$/i.test(raw[2]) &&
           ((raw[3] === "$'\\r'" && raw[4] === '--raw') || (raw[3] === '--raw' && raw[4] === "$'\\r'"))) {
         if (result.risk === 'elevated' && result.reason === 'Complex shell syntax') result.reason = 'Remote Enter: prompt target unverified';

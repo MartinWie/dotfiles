@@ -62,6 +62,7 @@ function setup(entries: any[] = [], save = (entry: any) => entries.push(entry)) 
   guard({
     on(name: string, fn: (...args: any[]) => any) { handlers[name] = fn; },
     registerCommand(key: string, command: any) { handlers[key] = command.handler; },
+    registerTool() {},
     registerShortcut(key: string, shortcut: any) { handlers[key] = shortcut.handler; },
     appendEntry(customType: string, data: unknown) { save({ type: 'custom', customType, data }); },
   } as any);
@@ -143,6 +144,28 @@ test('YOLO is temporary and changes only Bash approval, not protected tool calls
     await hooks.yolo('', ctx);
     assert.equal(status, mode);
     assert.equal((await call('unknown')).block, true);
+  }
+});
+
+test('background jobs follow foreground Bash policy in every mode', async () => {
+  const hooks = setup();
+  let prompts = 0;
+  const ctx = { cwd, hasUI: true, isIdle: () => true, ui: {
+    theme: { fg: (_: string, text: string) => text }, setStatus() {}, notify() {},
+    confirm: async () => { prompts++; return false; },
+  } };
+  for (const mode of ['Auto', 'Plan', 'Ask', 'YOLO']) {
+    const call = (toolName: string, command: string) => hooks.tool_call({toolName, input:{command}}, ctx);
+    for (const command of ['ls', 'npm test', 'unknown', 'rm file', 'git push', '']) {
+      prompts = 0;
+      const expected = await call('bash', command);
+      const count = prompts;
+      prompts = 0;
+      assert.deepEqual(await call('background_bash', command), expected, `${mode}: ${command}`);
+      assert.equal(prompts, count);
+    }
+    assert.equal(Boolean((await call('background_result', ''))?.block), mode === 'Plan');
+    await hooks['shift+tab'](ctx);
   }
 });
 

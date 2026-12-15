@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import compact from '../pi/extensions/auto-compact-200k.ts';
 import watch from '../pi/extensions/corral-watch.ts';
+import { registerBackground } from '../pi/extensions/permission-guard/background.ts';
+import { setImmediate as tick } from 'node:timers/promises';
 
 // Stub layout only. Exercise the real footer callbacks without Pi or an account.
 const hooks = registerHooks({
@@ -13,6 +15,98 @@ const hooks = registerHooks({
 });
 const { default: footer } = await import('../pi/extensions/subscription-footer.ts');
 hooks.deregister();
+
+function background() {
+  const events = {}, tools = {}, calls = [], counts = [], messages = [], warnings = [];
+  const ctx = { cwd: '/example', hasUI: true, isIdle: () => true, hasPendingMessages: () => false,
+    ui: {notify: text => warnings.push(text)} };
+  const pi = { on(name, fn) { events[name] = fn; }, getActiveTools: () => ['bash'], getSettings: () => ({}),
+    events: {emit(name, {count}) { assert.equal(name, 'pi:background'); counts.push(count); }},
+    registerTool(t) { tools[t.name] = t.execute; }, registerCommand(name, t) { tools[name] = t.handler; },
+    sendMessage(m, o) { messages.push([m, o]); } };
+  registerBackground(pi, async path => ({exec: (command, cwd, options) => new Promise((resolve, reject) => {
+    calls.push({command, cwd, path, ...options, resolve, reject});
+    options.signal.addEventListener('abort', () => reject(Error('aborted')), {once: true});
+  })}));
+  return { ctx, pi, calls, counts, messages, warnings, tools,
+    start: args => tools.background_bash('', {command:'npm test', ...args}, undefined, undefined, ctx),
+    emit: (name, data = {}) => events[name](data, ctx),
+    ack() { events.message_start({message:{...messages.at(-1)[0], role:'custom'}}, ctx); },
+  };
+}
+
+test('standalone jobs finish during foreground work and produce one non-steering follow-up', async () => {
+  const f = background(); f.ctx.isIdle = () => false;
+  await f.start(); await f.start({timeout:4});
+  assert.equal(f.calls[1].timeout, 4); assert.deepEqual(f.counts, [1,2]);
+  f.calls[0].onData(Buffer.from('private' + 'x'.repeat(17000) + 'tail'));
+  f.calls[0].resolve({exitCode:0}); f.calls[1].resolve({exitCode:2}); await tick(); await tick();
+  assert.equal(f.messages.length, 0);
+  f.ctx.isIdle = () => true; f.emit('session_before_compact'); f.emit('agent_settled',{aborted:false}); await tick();
+  assert.equal(f.messages.length, 0);
+  f.emit('ui_prompt_start'); f.emit('session_compact'); await tick(); assert.equal(f.messages.length,0);
+  f.emit('ui_prompt_end'); await tick();
+  assert.equal(f.messages.length, 1);
+  const [[message, options]] = f.messages;
+  assert.match(message.content, /Job 1: exit 0\nJob 2: exit 2/); assert.doesNotMatch(message.content, /private|tail/);
+  assert.deepEqual(options, {triggerTurn:true, deliverAs:'followUp'});
+  f.ack(); assert.equal(f.counts.at(-1),0);
+  const text = (await f.tools.background_result('', {id:1})).content[0].text;
+  assert.ok(text.endsWith('tail') && text.length < 16500 && !text.includes('private'));
+});
+
+test('shell settings are respected and submitted chat wins during preflight', async () => {
+  const f = background();
+  f.pi.getSettings = () => ({shellPath:'/bin/bash', shellCommandPrefix:'set -e'});
+  await f.start(); assert.equal(f.calls[0].path, '/bin/bash'); assert.equal(f.calls[0].command, 'set -e\nnpm test');
+  f.emit('input'); f.calls[0].resolve({exitCode:0}); await tick(); await tick();
+  assert.equal(f.messages.length, 0);
+  f.emit('agent_start'); f.emit('agent_settled',{aborted:false}); await tick();
+  assert.equal(f.messages[0][1].triggerTurn, true); f.ack();
+});
+
+test('slow input preflight gets a passive notice, never a competing turn', async t => {
+  t.mock.timers.enable({apis:['setTimeout']});
+  const f = background(); await f.start(); f.emit('input');
+  f.calls[0].resolve({exitCode:0}); await tick(); await tick();
+  t.mock.timers.tick(4999); await tick(); assert.equal(f.messages.length, 0);
+  t.mock.timers.tick(1); await tick(); assert.deepEqual(f.messages[0][1], {triggerTurn:false});
+  f.emit('agent_start'); f.emit('agent_settled', {aborted:false}); await tick();
+  assert.equal(f.messages.length, 1); assert.equal(f.counts.at(-1), 0);
+});
+
+test('idle recheck delivers after cancelled tree summary without another event', async t => {
+  t.mock.timers.enable({apis:['setTimeout']});
+  const f = background(); f.ctx.isIdle = () => false;
+  await f.start(); f.calls[0].resolve({exitCode:0}); await tick(); await tick();
+  assert.equal(f.messages.length, 0); f.ctx.isIdle = () => true;
+  t.mock.timers.tick(1001); await tick(); assert.equal(f.messages.length,1); f.ack();
+});
+
+test('errors and Escape do not cause a provider retry; shutdown cancels running work', async () => {
+  for (const aborted of [false,true]) {
+    const f = background(); await f.start(); await f.start();
+    f.emit('agent_end',{messages:[{role:'assistant',stopReason: aborted ? 'aborted' : 'error'}]});
+    f.emit('agent_settled',{aborted}); f.calls[0].reject(Error('timeout:5')); await tick(); await tick();
+    assert.match(f.messages[0][0].content, /timed out/); assert.equal(f.messages[0][1].triggerTurn, false);
+    f.emit('session_shutdown'); await tick(); assert.ok(f.calls[1].signal.aborted);
+    assert.equal(f.messages.length, 1); assert.equal(f.counts.at(-1), 0);
+  }
+});
+
+test('standalone job limits, disabled Bash, user cancellation and tree changes', async () => {
+  const f = background();
+  await assert.rejects(f.start({timeout:3601}), /timeout/);
+  f.pi.getActiveTools = () => []; await assert.rejects(f.start(), /Bash enabled/);
+  f.pi.getActiveTools = () => ['bash'];
+  for(let i=0;i<8;i++) await f.start();
+  await assert.rejects(f.start(), /Eight/);
+  await f.tools.jobs('cancel 2', f.ctx); await tick(); await tick();
+  assert.match(f.messages[0][0].content, /Job 2: cancelled/); f.ack();
+  f.emit('session_tree'); await tick();
+  assert.ok(f.calls.every(c => c.signal.aborted)); assert.equal(f.messages.length,1);
+  await assert.rejects(f.tools.background_result('', {id:1}), /expired/);
+});
 
 test('existing child watch respects hook capacity, handoff and legacy fallback', async () => {
   const parent = '11111111-2222-3333-4444-555555555555', id = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';

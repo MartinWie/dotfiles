@@ -34,6 +34,12 @@ Restart Pi after updates. Verify the mode, thinking level and context display. C
 
 **YOLO is not a sandbox.** The classifier is heuristic. Unrecognized commands, project package installs and shell writes can run without approval. Use Auto unless you trust the entire task and environment.
 
+### Background scripts (no Corral required)
+
+Ask Pi to run a finite local command in the background, for example “Run the test suite in the background while we review the docs.” `background_bash` returns a job ID immediately. Continue chatting or let Pi wait. Completions arrive together after the current turn, not as steering messages. Only job IDs and status are sent automatically. Pi can read the last 16 KiB of combined output per job with `background_result`. After a cancelled or failed turn, notices are displayed without starting another provider request.
+
+Use `/jobs` to list jobs and `/jobs cancel ID` to stop one. Up to eight jobs can run or await delivery; the session retains up to 24 jobs. Timeout: one hour by default and at most. Use foreground scripts, not daemons. Reloading, switching sessions, navigating the session tree or quitting cancels outstanding jobs. The tool requires interactive Pi and active Bash. The permission guard applies the same command rules as for foreground Bash. Configure it by copying the entire `permission-guard` folder as above.
+
 Corral is optional. Its app supplies its own integration and skill. The custom watcher is inactive outside Corral. Independent review needs Corral; otherwise report the missing independence as described in the review skill.
 
 ### Checks and updates

@@ -24,7 +24,13 @@ State tier and reason. Highest applicable rule wins. Use the same evidence stand
 
 ## 3. Execute
 
-Use available, authorized delegation tools for independent passes. Follow their own skill or instructions. Do not start a second wait when callbacks are enabled. Collect each final report before closing its reviewer session. Give each child the same neutral scope, revision, requirements, project path, absolute skill path, assigned brief and relevant evidence, not your hypotheses. No edits, test runs, further delegation or external actions by children. Ask for concise findings with citations and coverage gaps. Wait for actual reports. If independent review is unavailable, do the passes sequentially yourself, explicitly disclose lost independence and mark required missing passes incomplete. Never manufacture a reviewer result.
+Before reviewing or delegating, write one neutral brief:
+
+- **Outcome:** what must users or operators observe? Cite the source of each hard constraint. Would a different mechanism meeting the goal be acceptable?
+- **Failure today (fixes):** give the best available measurements, including contrary evidence: source, environment, counts over time, latency, affected scope and impact. Preserve the pattern, not just averages. Ask for missing data; mark unknowns rather than assuming isolated failures.
+- **Author’s design choices — challenge them:** separate mechanisms and proposed trade-offs from requirements, even when phrased as targets. Include supporting and conflicting evidence, not a preferred verdict.
+
+Give every reviewer this brief, pinned scope, project and skill paths, assigned perspective and evidence. Use authorized delegation tools per their instructions; do not double-wait on callbacks. Collect each final report before closing its session. No edits, test runs, further delegation or external actions by children. Ask for concise findings with citations and coverage gaps. Wait for actual reports. If independent review is unavailable, do the passes sequentially yourself, explicitly disclose lost independence and mark required missing passes incomplete. Never manufacture a reviewer result.
 
 Coordinator runs only suitable, authorized, isolated checks once. Inspect test setup before executing untrusted code; use existing CI evidence for the exact revision when appropriate. No networked tests, installs, live data, writable external services or changing the worktree without specific permission. Request missing evidence where needed. Collect a claim checklist and before/after evidence per `references/evidence.md`. Even for zero findings give the verifier the pinned target and contract, full reviewer reports, missing passes, claim checklist, coverage gaps, commands and results, every candidate and conflicting evidence with sources. Redact sensitive details. Apply `references/report.md` once, merging by root cause. Do not confuse an absence of findings with a completed check.
 

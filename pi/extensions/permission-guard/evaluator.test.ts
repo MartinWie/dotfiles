@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, linkSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, linkSync, mkdtempSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { commandRisk, fileRisk } from './evaluator.ts';
-import guard from './index.ts';
+import { modeStore, registerGuard } from './index.ts';
 
 const cwd = process.cwd();
 const cases = {
@@ -102,20 +102,32 @@ test('symlink parents, including dangling links', () => {
     }
   } finally { rmSync(dir, { recursive: true }); }
 });
-function setup(entries: any[] = [], save = (entry: any) => entries.push(entry)) {
+test('read-only worktree listings are inspections, not arbitrary worktree commands', () => {
+  for (const command of ['git worktree list; git status --short; git diff --stat HEAD --',
+    'git -C repo worktree list --porcelain -z', 'git worktree list --verbose',
+    'git -C repo worktree list; git -C repo status -sb; git -C repo diff --stat']) {
+    assert.equal(commandRisk(command, cwd).risk, 'safe', command);
+  }
+  for (const command of ['git worktree remove dir', 'git worktree add dir', 'git worktree prune',
+    'git worktree list --output=foo', 'git -C repo diff --output=foo', 'git worktree list; rm file']) {
+    assert.notEqual(commandRisk(command, cwd).risk, 'safe', command);
+  }
+});
+
+type Store = ReturnType<typeof modeStore>;
+function setup(entries: any[] = [], save = (entry: any) => entries.push(entry), store: Store = {load: () => entries.at(-1) ?? 'Auto', save}) {
   const handlers: Record<string, (...args: any[]) => any> = {};
-  guard({
+  registerGuard({
     on(name: string, fn: (...args: any[]) => any) { handlers[name] = fn; },
     registerCommand(key: string, command: any) { handlers[key] = command.handler; },
     registerTool() {},
     registerShortcut(key: string, shortcut: any) { handlers[key] = shortcut.handler; },
-    appendEntry(customType: string, data: unknown) { save({ type: 'custom', customType, data }); },
-  } as any);
-  const withSession = (ctx: any) => ({...ctx, sessionManager: {getSessionId: () => 'original', ...ctx.sessionManager}});
+  } as any, store);
+  const tui = (ctx: any) => ({mode:'tui', ...ctx});
   const cycle = handlers['shift+tab'], toggle = handlers.yolo, start = handlers.session_start;
-  handlers['shift+tab'] = ctx => cycle(withSession(ctx));
-  handlers.yolo = (args, ctx) => toggle(args, withSession(ctx));
-  handlers.session_start = (event, ctx) => start(event, withSession(ctx));
+  handlers['shift+tab'] = ctx => cycle(tui(ctx));
+  handlers.yolo = (args, ctx) => toggle(args, tui(ctx));
+  handlers.session_start = (event, ctx) => start(event, tui(ctx));
   return handlers;
 }
 
@@ -189,7 +201,7 @@ test('YOLO persists until explicitly disabled without granting protected tool ca
   await hooks.yolo('', ctx);
   assert.equal(status, 'Auto');
   await hooks.yolo('', ctx);
-  assert.deepEqual(entries.at(-1).data, {mode:'YOLO', sessionId:'original'});
+  assert.equal(entries.at(-1), 'YOLO');
   hooks.session_start({reason:'reload'}, ctx);
   assert.equal(status, 'YOLO');
   assert.equal(await call('unknown'), undefined);
@@ -202,6 +214,66 @@ test('YOLO persists until explicitly disabled without granting protected tool ca
     assert.equal(status, mode);
     assert.equal((await call('unknown')).block, true);
   }
+});
+
+test('interactive Pi instances share the latest selection without changing active sessions', async t => {
+  const dir = mkdtempSync(join(cwd, '.guard-test-'));
+  t.after(() => rmSync(dir, {recursive:true, force:true}));
+  const open = (reason = 'startup', mode = 'tui') => {
+    let status = '';
+    const ctx = {mode, hasUI:true, isIdle:()=>true, ui:{theme:{fg:(_:string,s:string)=>s},
+      setStatus:(_:string,s:string)=>{status=s}, notify(){}, confirm:async()=>false}};
+    const hooks = setup([], undefined, modeStore(dir));
+    hooks.session_start({reason}, ctx);
+    return {get status(){return status}, cycle:()=>hooks['shift+tab'](ctx), toggle:()=>hooks.yolo('',ctx),
+      reload:()=>hooks.session_start({reason:'reload'},ctx)};
+  };
+  const first = open();
+  assert.equal(first.status,'Auto');
+  assert.deepEqual(readdirSync(dir), []);
+  for (const mode of ['Plan','Ask','YOLO']) {
+    await first.cycle();
+    for (const reason of ['startup','new','resume','fork','reload']) assert.equal(open(reason).status,mode);
+  }
+  const other = open('new');
+  const rpc = open('startup','rpc');
+  await rpc.toggle(); await rpc.cycle();
+  assert.equal(rpc.status,'Auto');
+  const headless = setup([],undefined,modeStore(dir));
+  const ctx = {cwd, mode:'print', hasUI:false};
+  headless.session_start({reason:'startup'},ctx);
+  assert.equal((await headless.tool_call({toolName:'write', input:{path:'/tmp/pi-mode-test'}},ctx)).block,true);
+  assert.equal(open().status,'YOLO');
+  await other.toggle();
+  assert.equal(open().status,'Auto');
+  assert.equal(first.status,'YOLO');
+  first.reload();
+  assert.equal(first.status,'Auto');
+  await first.toggle();
+  assert.equal(open().status,'YOLO');
+  assert.deepEqual(readdirSync(dir), ['permission-mode']);
+  assert.equal(statSync(join(dir,'permission-mode')).mode & 0o777, 0o600);
+});
+
+test('invalid, shared or linked mode files cannot enable YOLO', t => {
+  const dir = mkdtempSync(join(cwd, '.guard-test-'));
+  t.after(() => rmSync(dir, {recursive:true, force:true}));
+  const store = modeStore(dir), path = join(dir,'permission-mode');
+  writeFileSync(path,'invalid');
+  assert.throws(()=>store.load());
+  writeFileSync(path,'YOLO');
+  for (const permissions of [0o644, 0o640, 0o666]) {
+    chmodSync(path, permissions);
+    assert.throws(()=>store.load());
+  }
+  chmodSync(path, 0o600);
+  assert.equal(store.load(), 'YOLO');
+  rmSync(path); writeFileSync(join(dir,'other'),'YOLO'); symlinkSync('other',path);
+  assert.throws(()=>store.load());
+  let status = '';
+  setup([],undefined,store).session_start({}, {hasUI:true, ui:{theme:{fg:(_:string,s:string)=>s},
+    setStatus:(_:string,s:string)=>{status=s}, notify(){}}});
+  assert.equal(status,'Auto');
 });
 
 test('background jobs follow foreground Bash policy in every mode', async () => {
@@ -242,7 +314,7 @@ test('pending confirmations expire across sessions or a round trip through YOLO'
   }
 });
 
-test('Shift+Tab updates the footer and persists per session', async () => {
+test('Shift+Tab updates the footer and saves the selected mode', async () => {
   const entries: any[] = [];
   let status = '', calls = 0, message = '';
   const ctx = { cwd, hasUI: true, isIdle: () => true, sessionManager: { getEntries: () => entries }, ui: {
@@ -283,7 +355,7 @@ test('Shift+Tab updates the footer and persists per session', async () => {
   await cycle();
   assert.equal(status, 'YOLO');
   assert.match(message, /without approval/);
-  assert.deepEqual(entries.at(-1).data, {mode:'YOLO', sessionId:'original'});
+  assert.equal(entries.at(-1), 'YOLO');
   assert.equal(await call('bash', 'unknown'), undefined);
   assert.equal((await call('bash', 'rm file')).block, true);
   await cycle();
@@ -292,7 +364,7 @@ test('Shift+Tab updates the footer and persists per session', async () => {
   assert.equal(calls, 4);
 });
 
-test('busy cycles persist YOLO for this session only; failed saves leave the mode unchanged', async () => {
+test('busy cycles persist YOLO; failed saves cannot enable YOLO or prevent exiting it locally', async () => {
   const entries: any[] = [];
   let status = '', idle = false, fail = false, prompts = 0;
   const hooks = setup(entries, entry => { if (fail) throw Error('disk full'); entries.push(entry); });
@@ -325,17 +397,23 @@ test('busy cycles persist YOLO for this session only; failed saves leave the mod
   assert.equal(status, 'YOLO');
   assert.equal(await resumed.tool_call({toolName:'bash', input:{command:'unknown'}}, {...ctx, cwd}), undefined);
   assert.equal(prompts, 2);
-  resumed.session_start({reason:'fork'}, {...ctx, sessionManager:{...ctx.sessionManager, getSessionId: () => 'fork'}});
-  assert.equal(status, 'Auto');
+  resumed.session_start({reason:'fork'}, ctx);
+  assert.equal(status, 'YOLO');
   resumed.session_start({reason:'startup'}, {...ctx, hasUI:false});
   assert.equal((await resumed.tool_call({toolName:'write', input:{path:'/tmp/example'}}, {...ctx, cwd, hasUI:false})).block, true);
   fail = true;
-  await hooks.yolo('', ctx);
-  assert.equal(entries.at(-1).data.mode, 'YOLO');
-  fail = false;
-  await cycle();
-  resumed.session_start({reason:'reload'}, ctx);
+  let warning = '';
+  await hooks.yolo('', {...ctx, ui:{...ctx.ui, notify:(message:string)=>{warning=message}}});
+  assert.match(warning, /may still use YOLO/);
   assert.equal(status, 'Auto');
+  assert.equal(entries.at(-1), 'YOLO');
+  await bash('unknown');
+  assert.equal(prompts, 3);
+  fail = false;
+  await resumed['shift+tab'](ctx);
+  assert.equal(entries.at(-1), 'Plan');
+  hooks.session_start({reason:'reload'}, ctx);
+  assert.equal(status, 'Plan');
 });
 
 test('failed persistence leaves mode unchanged; retry while busy notifies', async () => {

@@ -22,7 +22,7 @@ export function modeStore(agentDir: string) {
       }
       try {
         const st = fstatSync(fd);
-        if (!st.isFile() || st.nlink !== 1 || st.size > 16 || st.uid !== process.getuid?.() || (st.mode & 0o022)) {
+        if (!st.isFile() || st.nlink !== 1 || st.size > 16 || st.uid !== process.getuid?.() || (st.mode & 0o077)) {
           throw Error('Unsafe permission-mode file');
         }
         const buf = Buffer.alloc(17);

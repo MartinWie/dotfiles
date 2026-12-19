@@ -261,8 +261,13 @@ test('invalid, shared or linked mode files cannot enable YOLO', t => {
   const store = modeStore(dir), path = join(dir,'permission-mode');
   writeFileSync(path,'invalid');
   assert.throws(()=>store.load());
-  writeFileSync(path,'YOLO'); chmodSync(path, 0o666);
-  assert.throws(()=>store.load());
+  writeFileSync(path,'YOLO');
+  for (const permissions of [0o644, 0o640, 0o666]) {
+    chmodSync(path, permissions);
+    assert.throws(()=>store.load());
+  }
+  chmodSync(path, 0o600);
+  assert.equal(store.load(), 'YOLO');
   rmSync(path); writeFileSync(join(dir,'other'),'YOLO'); symlinkSync('other',path);
   assert.throws(()=>store.load());
   let status = '';

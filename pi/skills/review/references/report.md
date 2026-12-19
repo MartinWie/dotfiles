@@ -1,6 +1,6 @@
 # One report, two decisions
 
-Lead with confirmed findings by consequence. Keep small clean reviews short. No mandatory nits or separate reviewer transcripts.
+Lead with confirmed findings by consequence. Keep small clean reviews short. No mandatory nits or separate reviewer transcripts. Group redundant comments into one non-blocking cleanup note with locations. Judge underlying defects by consequence.
 
 - **Findings:** `ID · Must fix | Should fix · title · path:line`. Give trigger, expected versus actual outcome, impact, evidence, defence checked, smallest correction and regression check. Must fix means a demonstrated material defect or contractual failure. Should fix means a substantiated smaller issue. Separate unrelated defects and unresolved concerns. Explain material rejections.
 - **Scope:** target, baseline, local changes, review round, tier and reason. State independent passes completed/planned and coverage limits.

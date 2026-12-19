@@ -6,6 +6,8 @@ For fixes, compare both versions to the intended outcome. Unchanged behaviour ca
 
 Match proof to the claim. When correctness depends on operating conditions, require an isolated run or matching execution evidence on the reviewed revision under representative conditions. For a failure or recovery claim, exercise the relevant failure through the final outcome. Preserve observed relationships between events. Label synthetic assumptions and missing coverage. A successful run outside those conditions cannot establish the claim. If unsafe or unavailable, record missing proof and the smallest decisive check.
 
+Check comments in scope. What would a maintainer lose by deleting them? Flag obvious narration, unnecessary ticket history and stale or misleading claims. Preserve non-obvious rationale, constraints and required references. When a comment excuses a shortcut or promises a safeguard, check the contract, code and tests. Report any underlying defect and its fix, not just a wording change.
+
 Distinguish:
 
 - **Measured:** cite revision, source or command, environment, units, workload, period, sample size and variability as relevant. Compare like with like. Include failures, skips and outliers.

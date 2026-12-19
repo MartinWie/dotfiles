@@ -24,6 +24,8 @@ sessions/
 backups/
 /pi/bin/
 /pi/install/
+/pi/permission-mode
+/pi/permission-mode.*.tmp
 /pi/extensions/corral.ts
 /pi/extensions/corral-watch.ts
 /pi/skills/*

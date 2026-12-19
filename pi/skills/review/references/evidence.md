@@ -1,18 +1,17 @@
-# What counts as evidence
+# Evidence rules
 
-Before judging, enumerate material claims from the ticket, PR, diff and business invariants. Include implicit promises such as safe rollback, no change to other callers, and staging-only activation. For each, record expected outcome, trigger, check, source, actual result and gap. Define acceptance criteria before inspecting results; do not lower them after failure.
+Define what would confirm or disprove each material claim before judging results. Include implicit obligations to existing users. Record the trigger, expected outcome, baseline, actual result, source and remaining gap. Do not weaken criteria after seeing results.
 
-- **Measured:** observed quantity. Give source or reproducible command, revision, environment, unit, period, sample size, workload, result and variability. Compare like with like. Include failures, skips and outliers. Never infer successful execution from silence.
-- **Reproduced:** concrete input and observed result, ideally identical regression check failing on base and passing on head. A test passing both is not evidence that it catches the regression. Distinguish a setup error from a failure of the intended assertion.
-- **Proven:** deterministic code/config path with `path:line`, caller and applicable conditions. Cite the base for a regression. Static proof does not demonstrate production frequency.
-- **Calculated:** show formula, units, denominator and sourced inputs. For change use (head − base) / base × 100%; if base is zero use absolute delta. Distinguish percentage points. Configuration limits are bounds, not actual traffic.
-- **Estimated:** give sourced assumptions, range and sensitivity. Never describe a projection as a measurement or extrapolate production frequency from a synthetic sample.
-- **Unknown:** state exactly what observation would settle it and who or what can provide it. Never fabricate numbers, confidence percentages, tool output or zero counts.
+For fixes, compare both versions to the intended outcome. Unchanged behaviour can rule out a regression, not an incomplete fix. Keep relevant concerns open until resolved or disproved.
 
-For fixes, judge both revisions against the outcome. Unchanged behaviour on the failing path stays open until disproved or resolved; distinguish an incomplete fix from a new regression.
+Match proof to the claim. When correctness depends on operating conditions, require an isolated run or matching execution evidence on the reviewed revision under representative conditions. For a failure or recovery claim, exercise the relevant failure through the final outcome. Preserve observed relationships between events. Label synthetic assumptions and missing coverage. A successful run outside those conditions cannot establish the claim. If unsafe or unavailable, record missing proof and the smallest decisive check.
 
-**Required proof row — retries, backoff, queues or resilience:** run an isolated failure-and-recovery test or cite matching execution on the reviewed revision. Reproduce the observed pattern (timing, concurrency, error latency, duration), including correlated failures. When data is missing, label synthetic assumptions and keep representativeness open. Report attempts, distinct items exposed/exhausted, backlog peak, final completions, losses/duplicates and recovery time as applicable. A healthy benchmark, static trace or proposed test cannot fill this row. If execution is unavailable or unauthorized, mark it missing and name the smallest safe check.
+Distinguish:
 
-Quantify relevant reach, not every possible metric: callers checked / identified and search scope, affected environments, records per operation, requests per interval, memory headroom, business units, duration and reversibility. Distinguish maximum exposure from observed impact. Cite evidence for important positive claims too. For closed sets give numerator and denominator; if inventory is incomplete say so. No line-coverage target substitutes for behaviour.
+- **Measured:** cite revision, source or command, environment, units, workload, period, sample size and variability as relevant. Compare like with like. Include failures, skips and outliers.
+- **Reproduced:** give the input and observed outcome. Prefer the same discriminating check on both revisions. Separate setup errors from failed assertions.
+- **Proven:** trace a reachable path or invariant with caller, conditions and `path:line`. Static reasoning does not establish frequency or runtime performance.
+- **Calculated / estimated:** show sourced inputs, formula, units and denominator. Label assumptions, ranges and sensitivity. Distinguish limits from actual exposure and projections from observations.
+- **Unknown:** state what would settle it. Silence, missing data and unexecuted tests are not successful results.
 
-For deployment verification only with authorized evidence: match deployed revision, confirm the changed path actually ran and compare representative before/after windows, volumes, outcomes, errors, retries, restarts and adjacent regressions. State environment and observation period. Wrong build, no traffic or insufficient scale means not verifiable there. Never infer production success from staging. Keep customer data, secrets and raw logs out of reports.
+Quantify material impact and search coverage where supported. Cite positive claims too. For deployment claims require authorized evidence of the deployed revision, actual use of the changed path and comparable observations in that environment. Keep private records out of reports.

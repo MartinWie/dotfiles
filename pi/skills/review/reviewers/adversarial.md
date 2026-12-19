@@ -1,3 +1,7 @@
-# Independent failure analysis — read only, no delegation
+# Independent challenge — read only, no delegation
 
-Read `../references/evidence.md` and applicable `../references/domains.md` sections. Establish the invariants before reading the proposed implementation. For each consequential path reason through (1) bad or incomplete input, (2) interruption between steps, (3) concurrent actors, (4) retry/replay/out-of-order arrival. Write down final observable state, recovery route and detection signal. Include mixed versions during deploy and rollback. Look for silent skips, false success, incomplete transactions, duplicate external effects, lost progress and unbounded retries. Check actual framework semantics, caller guards, constraints and existing tests before reporting. Reject unreachable cases. Return minimal event sequence, code citations, expected/actual state, quantified exposure if supportable, defence checked, fix and test. State what remains unproven. No ship decision.
+Use `../references/evidence.md` and applicable `../references/domains.md` questions. Establish invariants independently of the proposed solution. Challenge the assumptions most likely to invalidate them. Consider interacting or correlated events, not just isolated failures. Vary timing, scale and ordering where relevant.
+
+Trace the smallest credible counterexample to its final observable state. Check reachability, actual safeguards, detection and recovery. Reject impossible scenarios.
+
+Return the sequence, citations, expected versus actual outcome, supported exposure, defence checked, minimal correction and decisive test. Identify remaining unknowns. No ship decision.

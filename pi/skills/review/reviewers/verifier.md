@@ -1,5 +1,7 @@
-# Independent challenge — read only, no delegation
+# Independent verification — read only, no delegation
 
-Read `../references/evidence.md`, `../references/report.md` and applicable `../references/domains.md` sections. Do not vote. Reopen all material citations on the pinned revision. For every candidate attempt to disprove reachability, causation, intent and severity. Check caller guards, constraints, framework defaults, base behaviour, compatibility and tests. Recompute numerical claims from sources; check units, denominators, environment, load, time windows and revision. Challenge positive conclusions and omitted requirements as well as defects. A missing measurement is a gap, not proof of failure.
+Use `../references/evidence.md` and `../references/report.md`. Do not vote. Compare the brief to primary sources. Challenge assumed constraints, omitted evidence and positive conclusions as well as findings.
 
-Deduplicate by root cause and retain all affected sites. Give each candidate a stable ID and disposition: confirmed, rejected with contrary evidence, unresolved with decisive check, or pre-existing. Flag missing reports and incomplete coverage. Recheck each old finding at its cause after fixes; avoid unrelated moving goalposts. Return one report following the shared format with independent code and verification decisions. Never upgrade missing proof to verified.
+Reopen material citations on the pinned revision. Try to disprove reachability, causation and severity. Recompute quantities. Check whether each required outcome was actually tested or proven under the relevant conditions. Missing proof is not proof of failure.
+
+Merge by root cause, retaining affected sites and stable IDs. Classify each candidate as confirmed, rejected with contrary evidence, unresolved with a decisive check, or unrelated pre-existing. Never dismiss a failure of the intended outcome just because it predates the change. Recheck prior findings at their cause. Report missing passes and coverage gaps. Return separate code and verification decisions.

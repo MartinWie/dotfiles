@@ -1,9 +1,12 @@
-# One decision, two independent axes
+# One report, two decisions
 
-Lead with confirmed findings, most consequential first. Use plain language and stable IDs, not separate agent transcripts. Keep evidence close to each claim. No padding or mandatory nits.
+Lead with confirmed findings by consequence. Keep small clean reviews short. No mandatory nits or separate reviewer transcripts.
 
-1. **Scope:** repo, ticket, revision/range, local inclusion, review round, risk and why. One sentence on what ships and where.
-2. **Findings:** `ID · Must fix | Should fix · title · path:line`. Trigger → expected vs actual → affected users/data and magnitude → evidence and defence checked → smallest fix and regression check. Must fix means a demonstrated material defect or contractual failure. Should fix means a substantiated smaller issue with real cost. Group repeated sites. Keep unrelated pre-existing defects separate.
-3. **Proof:** compact rows `claim | baseline → result | evidence class and source | status`. Include executed checks with pass/fail/skip counts, missing checks, estimates and scope limits. Include operational trade-offs and rollback for deployed changes. State why important rejected candidates were rejected. Separate unresolved concerns, with the next decisive check, from defects.
-4. **Decision:** code `FIX REQUIRED` for a confirmed blocker, otherwise `INCONCLUSIVE` if a material correctness question remains, otherwise `PASS`. Verification `FAILED` if a required outcome contradicts expectations, `NOT VERIFIED` if none could be established, `PARTIAL` if any required proof or review is missing, else `VERIFIED` within stated scope. Separate production status. No unconditional ship verdict on missing evidence. Name the next action and required human check for critical risk.
-5. **Pilot:** report actual counts as defined in the skill, unknowns as unavailable. For a small clean change compress to a few lines. Never hide a material unknown to shorten the report.
+- **Findings:** `ID · Must fix | Should fix · title · path:line`. Give trigger, expected versus actual outcome, impact, evidence, defence checked, smallest correction and regression check. Must fix means a demonstrated material defect or contractual failure. Should fix means a substantiated smaller issue. Separate unrelated defects and unresolved concerns. Explain material rejections.
+- **Scope:** target, baseline, local changes, review round, tier and reason. State independent passes completed/planned and coverage limits.
+- **Proof:** `claim | baseline → result | evidence and source | status`. Include missing checks, executed pass/fail/skip counts, operational trade-offs and limits where relevant. Report production status separately.
+- **Decision:** evaluate each axis in order. Name the next decisive action and any required human check.
+
+**Code:** `FIX REQUIRED` for a confirmed blocker; `INCONCLUSIVE` for an unresolved material correctness question; otherwise `PASS`.
+
+**Verification:** `FAILED` if a required outcome is contradicted; `NOT VERIFIED` if none is established; `PARTIAL` if any required proof or pass is missing; otherwise `VERIFIED` within scope. A clean diff is not verification or approval.

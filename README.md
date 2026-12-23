@@ -15,7 +15,7 @@ cp -i pi/AGENTS.md pi/keybindings.json "$p/"
 cp -i pi/extensions/*.ts "$p/extensions/"
 cp -i pi/extensions/permission-guard/*.ts "$p/extensions/permission-guard/"
 cp -i pi/prompts/review.md "$p/prompts/"
-cp -Ri pi/skills/review "$p/skills/"
+cp -Ri pi/skills/review pi/skills/pixelmator "$p/skills/"
 ```
 
 For a **new** settings file only: `cp -n pi/settings.template.json "$p/settings.json"`. Otherwise merge just the three template preferences manually. Never replace existing login, provider, device or session state. Run `/login openai-codex` separately on each host. Check `/model` for an included model. The fallback extension removes `OPENAI_API_KEY` from Pi's process environment, not the parent shell.
@@ -51,7 +51,9 @@ node scripts/check-parity.mjs
 
 The tests use synthetic events, not a provider account. Run the read-only parity check on each host from a clean Git checkout. It compares tracked Pi files against `~/.pi/agent` (or a directory argument), checks only template settings, and reports names, not values. Exit status 1 means differences. Copy only reviewed differences and restart. To roll back, restore the previous files from your backup, removing replacement extensions from discovery first.
 
-Never bulk-copy a live agent directory into Git. Only the review skill is shared. Keep personal skills, provider stores, credentials, device IDs, backups, histories, local environment files and binaries outside the repository. Review staged content and Git identity before publishing.
+The [Pixelmator skill](pi/skills/pixelmator/README.md) bundles its Swift CLI. Editing requires macOS, Xcode Command Line Tools and standalone Pixelmator Pro. No separate build or PATH setup is needed.
+
+Never bulk-copy a live agent directory into Git. Only the review and pixelmator skills are shared. Keep personal skills, provider stores, credentials, device IDs, backups, histories, local environment files and binaries outside the repository. Review staged content and Git identity before publishing.
 
 ## Mac terminal (optional)
 

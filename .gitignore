@@ -30,3 +30,4 @@ backups/
 /pi/extensions/corral-watch.ts
 /pi/skills/*
 !/pi/skills/review/
+!/pi/skills/pixelmator/
